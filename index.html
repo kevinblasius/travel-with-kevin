@@ -1,7 +1,7 @@
 <!doctype html><html lang="id"><head>
 <script>
 (() => {
-  const API = "https://gokljwmbjkddqyknxiex.supabase.co/functions/v1/travel-api";
+  const API = "https://gokljwmbjkddqyknxiex.supabase.co/functions/v1/travel-api--";
   const TOKEN_KEY = "twk_session";
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
@@ -10,6 +10,8 @@
     const endpoint = raw.slice(5).split("?")[0];
     const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    headers.set("apikey", "sb_publishable_gPG-TfWcT7Et5GW2NUZ14w_lqN1rpBy");
+    headers.set("Authorization", "Bearer sb_publishable_gPG-TfWcT7Et5GW2NUZ14w_lqN1rpBy");
     const token = localStorage.getItem(TOKEN_KEY);
     if (token) headers.set("x-trip-session", token);
     const request = nativeFetch(`${API}/${endpoint}${query}`, {...init, headers, mode:"cors"});
