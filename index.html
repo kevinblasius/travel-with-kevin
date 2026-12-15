@@ -36,7 +36,37 @@
     location.replace("./login.html?next=" + encodeURIComponent(returnTo));
   }
 })();
-</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+.day-details{display:flex;flex-direction:column}.day-details>summary{list-style:none;cursor:pointer}.day-details>summary::-webkit-details-marker{display:none}.day-details>summary:after{content:"⌄";font-size:18px;color:var(--muted);margin-left:auto}.day-details:not([open])>summary:after{content:"›"}.accordion-group>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);padding:7px 0;list-style: disclosure-closed}.accordion-group[open]>summary{list-style:disclosure-open}
+.doc-area{display:flex;gap:6px;align-items:center;flex-wrap:wrap;grid-column:1/-1;padding:2px 0 6px}
+.doc-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;max-width:100%}
+.doc-open,.doc-remove{min-height:30px;padding:4px 8px;border:0;background:var(--surface-2);color:var(--fg);font-size:12px}
+.doc-open{max-width:min(250px,60vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-remove{border-left:1px solid var(--line);color:var(--muted)}
+.doc-add{display:inline-flex;align-items:center;min-height:30px;padding:4px 9px;border:1px dashed var(--line);border-radius:6px;font-size:12px;color:var(--muted);cursor:pointer}
+.doc-add input{display:none}
+.doc-error{font-size:12px;color:#b42318}
+.doc-modal{position:fixed;inset:0;background:#101828eF;z-index:1000;display:flex;flex-direction:column;padding:12px;gap:10px}
+.doc-modal-head{display:flex;gap:12px;align-items:center;color:white}
+.doc-modal-head b{flex:1;overflow-wrap:anywhere}
+.doc-modal-head a{color:white}
+.doc-modal-head button{background:transparent;color:white;border:1px solid #fff}
+.doc-modal iframe{width:100%;height:calc(100% - 52px);background:white;border:0}
+.doc-modal img{max-width:100%;max-height:calc(100% - 52px);object-fit:contain;margin:auto}
+@media(max-width:760px){
+ .item,.item.nodel,.item.timed{grid-template-columns:minmax(0,1fr) minmax(110px,42%);gap:8px}
+ .item.timed input:first-child{grid-column:1/-1}
+ .item .money{min-width:0}
+ .item select{min-width:0}
+ .item .x{grid-column:2;justify-self:end}
+ .hotel{grid-template-columns:1fr 1fr}
+ .hotel .x{justify-self:end}
+ .plan{grid-template-columns:1fr}
+ .fields{grid-template-columns:1fr 1fr}
+}
+@media(max-width:460px){.fields{grid-template-columns:1fr}.dayhead{align-items:flex-start}.daytotal{text-align:left}}
+
+</style></head><body>
 <title>Travel With Kevin</title>
 <meta name="claude:search" content="Rencanakan beberapa perjalanan bersama: itinerary, anggaran, hotel, transport, dan patungan terpisah untuk tiap destinasi.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -602,6 +632,62 @@ function del(coll, item, toast) {
 }
 
 /* baris activity / tiket kereta, dipakai di itinerary dan di tab masing-masing */
+
+/* Lampiran booking per item itinerary; file disimpan privat di Supabase Storage. */
+function Docs({itemType,itemId}) {
+  const [files,setFiles] = useState([]);
+  const [busy,setBusy] = useState(false);
+  const [preview,setPreview] = useState(null);
+  const [err,setErr] = useState("");
+  const load = async () => {
+    try {
+      const r=await fetch(`/api/attachments?tripId=${encodeURIComponent(activeTripId)}&itemType=${encodeURIComponent(itemType)}&itemId=${encodeURIComponent(itemId)}`);
+      if(!r.ok) throw new Error("Daftar dokumen tidak dapat dimuat.");
+      const d=await r.json(); setFiles(d.attachments||[]);
+    } catch(e) { setErr(e.message||"Gagal memuat dokumen."); }
+  };
+  useEffect(()=>{load();},[itemType,itemId,activeTripId]);
+  const upload = async e => {
+    const file=e.target.files?.[0]; e.target.value="";
+    if(!file)return;
+    if(!["application/pdf","image/jpeg","image/png"].includes(file.type)){setErr("Format harus PDF, JPG, atau PNG.");return;}
+    if(file.size>12*1024*1024){setErr("Ukuran maksimal 12 MB.");return;}
+    setBusy(true);setErr("");
+    try {
+      const form=new FormData();form.append("tripId",activeTripId);form.append("itemType",itemType);form.append("itemId",itemId);form.append("file",file);
+      const r=await fetch("/api/attachments",{method:"POST",body:form});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||"Upload gagal.");
+      await load();
+    } catch(e){setErr(e.message||"Upload gagal.");} finally{setBusy(false);}
+  };
+  const open = async f => {
+    setBusy(true);setErr("");
+    try {
+      const r=await fetch(`/api/attachment?id=${encodeURIComponent(f.id)}`);
+      const d=await r.json();if(!r.ok)throw new Error(d.error||"Dokumen tidak dapat dibuka.");
+      setPreview({...f,url:d.url});
+    } catch(e){setErr(e.message||"Dokumen tidak dapat dibuka.");} finally{setBusy(false);}
+  };
+  const remove = async f => {
+    if(!confirm(`Hapus dokumen "${f.file_name}"?`))return;
+    setBusy(true);
+    try {const r=await fetch(`/api/attachment?id=${encodeURIComponent(f.id)}`,{method:"DELETE"});if(!r.ok)throw new Error("Dokumen gagal dihapus.");await load();}
+    catch(e){setErr(e.message||"Hapus gagal.");}finally{setBusy(false);}
+  };
+  return html`<div className="doc-area">
+    ${files.map(f=>html`<span className="doc-chip" key=${f.id}><button type="button" className="doc-open" onClick=${()=>open(f)} title=${f.file_name}>${f.mime_type==="application/pdf"?"📕":"🖼️"} ${f.file_name}</button><button type="button" className="doc-remove" disabled=${busy} onClick=${()=>remove(f)} aria-label="Hapus dokumen">×</button></span>`)}
+    <label className="doc-add">${busy?"Memproses…":files.length?"＋ Tambah dokumen":"📎 Lampiran booking"}
+      <input type="file" accept="application/pdf,image/jpeg,image/png" disabled=${busy} onChange=${upload}/>
+    </label>
+    ${err&&html`<span className="doc-error" role="alert">${err}</span>`}
+    ${preview&&html`<div className="doc-modal" role="dialog" aria-modal="true" aria-label="Preview dokumen">
+      <div className="doc-modal-head"><b>${preview.file_name}</b><a href=${preview.url} target="_blank" rel="noopener" download=${preview.file_name}>Unduh</a><button type="button" onClick=${()=>setPreview(null)}>Tutup</button></div>
+      ${preview.mime_type==="application/pdf"?html`<iframe title=${preview.file_name} src=${preview.url}></iframe>`:html`<img src=${preview.url} alt=${preview.file_name}/>`}
+    </div>`}
+  </div>`;
+}
+
 function Item({coll, item, c, toast, focusId}) {
   const kind = coll === "activities" ? "activity" : "tiket transport";
   const timed = coll === "activities";
@@ -617,6 +703,7 @@ function Item({coll, item, c, toast, focusId}) {
       <option value="0">Belum dijadwal</option>
     </select>
     <button type="button" className="x" aria-label=${"Hapus " + (item.name || kind)} onClick=${() => del(coll, item, toast)}>×</button>
+    <${Docs} itemType=${coll} itemId=${item.id} />
   </div>`;
 }
 
@@ -633,11 +720,11 @@ function DayCard({d, c, show, toast, focusId, setFocus, go}) {
   const autoLabel = d.n === c.D ? "Tidak menginap (hari pulang)" : d.inherited ? `Sama seperti sebelumnya: ${d.inherited.name || "hotel tanpa nama"}` : "Belum dipilih";
   return html`<li className="day" style=${{"--lc": c.cityColor(d.hotel)}}>
     <div className="station" aria-hidden="true">${d.n}</div>
-    <article className="box">
-      <div className="dayhead">
+    <details open className="box day-details">
+      <summary className="dayhead">
         <h3>Hari ${d.n}${d.date ? ` · ${d.date}` : ""}${city ? html`<span className="city">${city}</span>` : null}</h3>
         <div className="daytotal num"><strong>${show(d.total / c.P)}</strong><span className="small muted">per orang · grup ${show(d.total)}</span></div>
-      </div>
+      </summary>
       <div className="plan">
         <label className="f">Kota / rute
           <input id=${"place"+d.n} placeholder=${(d.hotel && d.hotel.city) || "Kota hari ini"} value=${d.doc.place || ""} onChange=${e => setDay(d.n, {place: e.target.value})} />
@@ -665,15 +752,15 @@ function DayCard({d, c, show, toast, focusId, setFocus, go}) {
         <span>✈ ${f.name || "Tiket pesawat"} <button type="button" className="link" onClick=${() => go("transport")}>ubah</button></span>
         <span className="num">${show(c.idr(f.price,f.cur))}</span>
       </div>`)}
-      ${d.acts.length > 0 && html`<div className="group"><b>Activity: waktu, nama, harga per orang</b>
-        ${d.acts.map(a => html`<${Item} key=${a.id} coll="activities" item=${a} c=${c} toast=${toast} focusId=${focusId} />`)}</div>`}
-      ${d.rds.length > 0 && html`<div className="group"><b>Tiket kereta / bus (harga per orang)</b>
-        ${d.rds.map(r => html`<${Item} key=${r.id} coll="rides" item=${r} c=${c} toast=${toast} focusId=${focusId} />`)}</div>`}
+      ${d.acts.length > 0 && html`<details open className="group accordion-group"><summary>Activity · waktu, nama, harga per orang</summary>
+        ${d.acts.map(a => html`<${Item} key=${a.id} coll="activities" item=${a} c=${c} toast=${toast} focusId=${focusId} />`)}</details>`}
+      ${d.rds.length > 0 && html`<details className="group accordion-group"><summary>Tiket kereta / bus (harga per orang)</summary>
+        ${d.rds.map(r => html`<${Item} key=${r.id} coll="rides" item=${r} c=${c} toast=${toast} focusId=${focusId} />`)}</details>`}
       <div className="row-btns">
         <button type="button" onClick=${() => addItem("activities", {day:d.n}, setFocus)}>+ Activity</button>
         <button type="button" onClick=${() => addItem("rides", {day:d.n}, setFocus)}>+ Tiket kereta/bus</button>
       </div>
-    </article>
+    </details>
   </li>`;
 }
 
@@ -742,6 +829,7 @@ function Transport({c, show, toast, focusId, setFocus}) {
           <option value="berangkat">Berangkat</option><option value="pulang">Pulang</option><option value="pp">Pulang-pergi</option>
         </select>
         <button type="button" className="x" aria-label="Hapus tiket" onClick=${() => del("flights", f, toast)}>×</button>
+        <${Docs} itemType="flights" itemId=${f.id} />
       </div>`)}
       <div><button type="button" onClick=${() => addItem("flights", {cur:"IDR", leg:"pp"}, setFocus)}>+ Tiket pesawat</button></div>
     </section>
@@ -820,6 +908,7 @@ function Hotels({c, show, toast, focusId, setFocus, go}) {
           : html`<span>Belum dipakai di itinerary, jadi belum dihitung.</span>`}
         <button type="button" className="link" onClick=${() => go("itinerary")}>Atur malam di Itinerary</button>
       </div>
+      <${Docs} itemType="hotels" itemId=${h.id} />
     </div>`; })}
     <div><button type="button" onClick=${() => addHotel(c, setFocus)}>+ Hotel</button></div>
   </section></div>`;
