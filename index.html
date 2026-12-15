@@ -313,8 +313,8 @@ const emptyState = () => Object.fromEntries(COLLS.map(c => [c, {}]));
 const originalTripId = "group";
 const activeTripId = new URLSearchParams(location.search).get("trip") ?? originalTripId;
 const tripPath = id => id === originalTripId
-  ? "/travel-with-kevin/"
-  : "/travel-with-kevin/?trip=" + encodeURIComponent(id);
+  ? "/"
+  : "/?trip=" + encodeURIComponent(id);
 
 function sampleData(){
   const list = (p, rows) => Object.fromEntries(rows.map((r,i) => [p+(i+1), {ord:i+1, ...r}]));
