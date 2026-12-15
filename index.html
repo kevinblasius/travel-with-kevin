@@ -1,0 +1,1599 @@
+<!doctype html><html lang="id"><head>
+<script>
+(() => {
+  const API = "https://gokljwmbjkddqyknxiex.supabase.co/functions/v1/travel-api";
+  const TOKEN_KEY = "twk_session";
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const raw = typeof input === "string" ? input : input.url;
+    if (!raw || !raw.startsWith("/api/")) return nativeFetch(input, init);
+    const endpoint = raw.slice(5).split("?")[0];
+    const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) headers.set("x-trip-session", token);
+    const request = nativeFetch(`${API}/${endpoint}${query}`, {...init, headers, mode:"cors"});
+    if (endpoint === "password") return request.then(async response => {
+      if (response.ok) { try { const data = await response.clone().json(); if (data.token) localStorage.setItem(TOKEN_KEY, data.token); } catch {} }
+      return response;
+    });
+    if (endpoint === "logout") return request.then(response => { if (response.ok) localStorage.removeItem(TOKEN_KEY); return response; });
+    return request;
+  };
+  if (!localStorage.getItem(TOKEN_KEY)) location.replace("./login.html");
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Travel With Kevin</title>
+<meta name="claude:search" content="Rencanakan beberapa perjalanan bersama: itinerary, anggaran, hotel, transport, dan patungan terpisah untuk tiap destinasi.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap">
+<style>
+/* Layout: ringkasan berbentuk tiket di atas, tab isian di bawah, itinerary digambar sebagai jalur kereta */
+:root{
+  --bg:#edf0f5; --surface:#fff; --surface-2:#f4f6fa; --fg:#14213a; --muted:#56637a; --line:#d5dce8; --line-strong:#a7b2c5;
+  --accent:#1c4b91; --accent-fg:#fff; --accent-soft:#e3ecf9; --warn-bg:#fff1d1; --warn-fg:#694200; --bad:#b3261e;
+  --c1:#2f8a4c; --c2:#cc5c18; --c3:#7a4bb5; --c4:#0c7a8c; --c5:#bb3468;
+  --k-flight:#2c62b8; --k-city:#168f80; --k-food:#d97f12; --k-activity:#c23d76; --k-hotel:#6f50bd; --k-other:#7d8530; --k-buffer:#939db0;
+  --display:'Zen Kaku Gothic New','Hiragino Kaku Gothic ProN',system-ui,sans-serif;
+  --body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141e; --surface:#171e2c; --surface-2:#1d2536; --fg:#e7ecf6; --muted:#9ca8be; --line:#2b3549; --line-strong:#4a5772;
+  --accent:#8fb6f7; --accent-fg:#0c1526; --accent-soft:#223152; --warn-bg:#3a2d10; --warn-fg:#f4d48a; --bad:#ff9a91;
+  --c1:#5fc07d; --c2:#f08a4b; --c3:#b18be6; --c4:#43b6c9; --c5:#ee6e9d;
+  --k-flight:#6b9cf0; --k-city:#42bfae; --k-food:#f0a642; --k-activity:#ec6fa3; --k-hotel:#a68cec; --k-other:#b3bb5c; --k-buffer:#6f7a90;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141e; --surface:#171e2c; --surface-2:#1d2536; --fg:#e7ecf6; --muted:#9ca8be; --line:#2b3549; --line-strong:#4a5772;
+  --accent:#8fb6f7; --accent-fg:#0c1526; --accent-soft:#223152; --warn-bg:#3a2d10; --warn-fg:#f4d48a; --bad:#ff9a91;
+  --c1:#5fc07d; --c2:#f08a4b; --c3:#b18be6; --c4:#43b6c9; --c5:#ee6e9d;
+  --k-flight:#6b9cf0; --k-city:#42bfae; --k-food:#f0a642; --k-activity:#ec6fa3; --k-hotel:#a68cec; --k-other:#b3bb5c; --k-buffer:#6f7a90;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);padding-block:24px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:16px;min-width:0}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;line-height:1.25}
+h2{font-size:18px;font-weight:900} h3{font-size:16px;font-weight:700}
+p{margin:0}
+.muted{color:var(--muted)} .small{font-size:12px}
+.num{font-variant-numeric:tabular-nums}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0;width:100%;min-height:36px}
+input::placeholder{color:var(--muted);opacity:.8}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{cursor:pointer;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;padding:7px 12px;min-height:36px;font-weight:600}
+button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+button:disabled,input:disabled,select:disabled{cursor:default;opacity:.6}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.primary:hover:not(:disabled){color:var(--accent-fg);filter:brightness(1.08)}
+button.x{border-color:transparent;background:transparent;color:var(--muted);width:36px;padding:0;font-size:18px}
+button.x:hover:not(:disabled){color:var(--bad);border-color:var(--bad)}
+button.link{border:0;background:none;padding:0;min-height:0;color:var(--accent);text-decoration:underline;font-weight:600}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+label.f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:600;color:var(--muted)}
+label.f>input,label.f>select,label.f>.money,label.f>.step{color:var(--fg);font-size:14px;font-weight:400}
+
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.top>div:first-child{flex:1 1 320px;min-width:0}
+.kicker{font-size:12px;color:var(--muted);font-weight:600}
+h1.site{font-size:clamp(24px,5vw,32px);font-weight:900;margin-top:2px}
+input.tripname{font-family:var(--display);font-weight:700;font-size:18px;border-color:transparent;background:transparent;padding:2px 4px;margin-left:-5px;margin-top:2px}
+input.tripname:hover:not(:disabled){border-color:var(--line)}
+input.tripname:disabled{opacity:1}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.setup{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:end}
+.setup.setup-local{grid-template-columns:repeat(4,minmax(0,1fr))}
+.step{display:flex;gap:4px}
+.step button{width:36px;padding:0;flex:none}
+.step input{text-align:center}
+.seg{display:flex;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;flex:1;min-height:34px;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+
+.ticket{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ticket-top{display:grid;grid-template-columns:3fr 2fr}
+.ticket-top>div{padding:16px 20px;min-width:0}
+.ticket-top>div+div{border-left:2px dashed var(--line-strong)}
+.big{font-family:var(--display);font-weight:900;font-size:clamp(28px,6vw,42px);line-height:1.15;display:block;overflow-wrap:anywhere}
+.mid{font-family:var(--display);font-weight:700;font-size:clamp(19px,3.5vw,24px);display:block;line-height:1.6;overflow-wrap:anywhere}
+.breakdown{border-top:1px solid var(--line);padding:14px 20px 16px;background:var(--surface-2)}
+.bar{display:flex;height:12px;border-radius:3px;overflow:hidden;gap:2px;background:var(--line)}
+.bar i{display:block;min-width:2px}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:4px 16px;margin-top:10px}
+.legend button{border:0;background:none;padding:3px 0;display:flex;gap:8px;align-items:center;text-align:left;font-weight:400;min-height:30px}
+.legend i{width:10px;height:10px;border-radius:2px;flex:none}
+.legend span{flex:1}
+
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line)}
+.tabs button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;padding:10px 12px;color:var(--muted)}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+
+.panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.boxhead{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;align-items:baseline}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:10px 12px;display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.note button{background:transparent;border-color:currentColor;color:inherit}
+.formula{background:var(--accent-soft);border-radius:8px;padding:10px 12px}
+
+.money{display:flex;min-width:0}
+.money select{width:62px;flex:none;border-radius:6px 0 0 6px;border-right:0;background:var(--surface-2);padding-inline:6px}
+.money input{border-radius:0 6px 6px 0;text-align:right;font-variant-numeric:tabular-nums}
+.item{display:grid;gap:6px;grid-template-columns:minmax(0,1fr) 190px 128px 36px;align-items:center}
+.item.nodel{grid-template-columns:minmax(0,1fr) 190px 128px 36px}
+.item.timed{grid-template-columns:118px minmax(0,1fr) 190px 128px 36px}
+
+.rail{list-style:none;margin:0;padding:0}
+.day{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;position:relative;padding-bottom:16px}
+.day::before{content:"";position:absolute;left:19px;top:20px;bottom:-14px;width:6px;background:var(--lc)}
+.day:last-child::before{display:none}
+.station{width:44px;height:44px;border-radius:50%;border:5px solid var(--lc);background:var(--surface);display:grid;place-items:center;font-family:var(--display);font-weight:900;font-size:15px;position:relative;z-index:1}
+.dayhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.city{display:inline-block;font-size:12px;font-weight:700;border:2px solid var(--lc);border-radius:4px;padding:0 6px;margin-left:8px;font-family:var(--body);vertical-align:2px}
+.daytotal{text-align:right}
+.daytotal strong{font-family:var(--display);font-size:18px;display:block}
+.fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;align-items:end}
+.plan{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.flight{display:flex;justify-content:space-between;gap:12px;background:var(--surface-2);border-radius:6px;padding:8px 10px}
+.group{display:flex;flex-direction:column;gap:6px}
+.group>b{font-size:12px;color:var(--muted)}
+
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);white-space:nowrap}
+td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-bottom:0}
+td input{max-width:150px}
+
+.hotel{display:grid;grid-template-columns:1fr 1.6fr 1.4fr .8fr 36px;gap:10px;align-items:end}
+.hotelmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}
+.dot{width:12px;height:12px;border-radius:50%;border:3px solid var(--lc);flex:none}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;display:flex;gap:14px;align-items:center;z-index:20;max-width:calc(100% - 32px);width:max-content}
+.toast button{background:transparent;color:inherit;border-color:currentColor;min-height:30px;padding:3px 10px}
+.toast button:hover:not(:disabled){color:inherit}
+textarea{width:100%;min-height:160px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px/1.5 ui-monospace,monospace}
+
+claude-header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;--claude-color:var(--fg);--claude-background:var(--surface);--claude-radius:6px;--claude-height:36px;--claude-font-family:var(--body)}
+.sharepanel{border-color:var(--accent)}
+.sharegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:20px}
+.sharegrid h3{font-size:15px}
+.sharegrid .col{display:flex;flex-direction:column;gap:10px;min-width:0}
+textarea.paste{min-height:96px}
+.password-form{display:grid;gap:12px}
+.password-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+label.check{display:flex;gap:8px;align-items:center;width:max-content;cursor:pointer}
+label.check input{width:18px;min-height:18px;margin:0}
+.preview{background:var(--accent-soft);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.bad{color:var(--bad);font-weight:600}
+input[type=file]{padding:5px}
+.screen{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stack{display:flex;flex-direction:column;gap:6px;min-width:0}
+.trip-shelf{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:clamp(14px,3vw,20px);display:grid;gap:12px}
+.trip-shelf-head{display:grid;grid-template-columns:minmax(145px,1fr) minmax(200px,1.35fr) auto;gap:12px;align-items:end}
+.trip-shelf-head .kicker{letter-spacing:.09em;text-transform:uppercase;margin-bottom:3px}
+.trip-shelf h2{font-size:clamp(20px,3vw,25px)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.danger:hover:not(:disabled){color:var(--bad);background:var(--surface-2)}
+button.danger.solid{background:var(--bad);color:var(--surface)}
+button.danger.solid:hover:not(:disabled){color:var(--surface);filter:brightness(1.08);background:var(--bad)}
+.danger-zone{border:1px solid var(--bad);border-radius:8px;padding:12px;display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.danger-zone>div:first-child{flex:1 1 280px}
+.trip-form{display:grid;gap:12px;border-top:1px dashed var(--line-strong);padding-top:15px}
+.trip-form-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));align-items:start;gap:10px}
+.trip-form-fields input{text-overflow:ellipsis}
+@media (max-width:600px){.trip-shelf-head{grid-template-columns:minmax(0,1fr) auto;align-items:center}.trip-shelf-head label{grid-column:1/-1;grid-row:2}}
+.funding{display:grid;gap:15px}
+.funding-intro{background:#193762;color:#f4f7ff;border:1px solid #193762;border-radius:12px;padding:clamp(18px,4vw,30px);display:grid;gap:12px}
+.funding-intro .kicker,.funding-intro .muted{color:#d1def4}
+.funding-intro h2{font-size:clamp(25px,5vw,34px)}
+.funding-numbers{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px;padding-top:14px;border-top:1px dashed #7793bb}
+.funding-numbers>div{min-width:0}.funding progress{width:100%;height:12px;accent-color:#8dc7a6;display:block}
+.funding-forms{display:grid;grid-template-columns:minmax(185px,.85fr) minmax(0,2fr);gap:15px}
+.funding form,.funding .ledger{display:grid;gap:12px;align-content:start}
+.funding .funding-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.funding .funding-fields>:last-child{grid-column:1/-1}
+.funding-member{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px;min-width:0}
+.funding-member-head,.funding-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
+.funding-entry{background:var(--surface-2);padding:10px;border-radius:7px}
+.funding-mode{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.funding-mode .seg{border-color:#7793bb;background:transparent}
+.funding-mode .seg button{background:transparent;color:#f4f7ff;padding:6px 14px}
+.funding-mode .seg button[aria-pressed="true"]{background:#f4f7ff;color:#193762}
+.funding-mode .seg button:hover:not(:disabled){color:#fff;text-decoration:underline}
+.funding-mode .seg button[aria-pressed="true"]:hover:not(:disabled){color:#193762}
+.funding-numbers>div{display:flex;flex-direction:column}
+.funding-member-head>div:first-child{flex:1 1 220px;min-width:0}
+.funding-progress{display:flex;gap:10px;align-items:center;margin-top:6px;max-width:360px}
+.funding-progress progress{flex:1;height:8px;accent-color:var(--c1)}
+.funding-done{color:var(--c1);font-weight:700}
+.funding .empty-ledger{padding:14px;border:1px dashed var(--line-strong);border-radius:8px}
+@media (max-width:640px){.funding-forms{grid-template-columns:1fr}.funding-numbers{grid-template-columns:1fr 1fr}.funding-numbers>div:first-child{grid-column:1/-1}}
+@media (max-width:380px){.funding .funding-fields{grid-template-columns:1fr}}
+#app .report:not(.on){display:none}
+@media print{
+  html,body{background:#fff!important;padding:0!important}
+  #app .noprint,#app .screen,.toast,claude-header{display:none!important}
+  #app .report,#app .report:not(.on){display:block!important}
+  .wrap{display:block!important;max-width:none!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media (max-width:760px){
+  .setup,.setup.setup-local{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .setup>:last-child{grid-column:1/-1}
+  .setup.setup-local>:last-child{grid-column:auto}
+  .ticket-top{grid-template-columns:1fr}
+  .ticket-top>div+div{border-left:0;border-top:2px dashed var(--line-strong)}
+  .item,.item.nodel{grid-template-columns:minmax(0,1fr) 110px 36px;border-bottom:1px solid var(--line);padding-bottom:8px}
+  .item>:first-child{grid-column:1/-1}
+  .item>.money{grid-column:1/-1}
+  .item>:nth-child(3){grid-column:1/3}
+  .item.timed{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px}
+  .item.timed>:nth-child(1){grid-row:2;grid-column:1}
+  .item.timed>:nth-child(2){grid-row:1;grid-column:1/-1}
+  .item.timed>:nth-child(3){grid-row:3;grid-column:1/-1}
+  .item.timed>:nth-child(4){grid-row:2;grid-column:2}
+  .item.timed>:nth-child(5){grid-row:2;grid-column:3}
+  .plan{grid-template-columns:1fr}
+  .fields{grid-template-columns:1fr 1fr}
+  .fields>:first-child{grid-column:1/-1}
+  .daytotal{text-align:left}
+  .hotel{grid-template-columns:1fr 1fr}
+  .hotel>:nth-child(2),.hotel>:nth-child(3){grid-column:1/-1}
+}
+@media (max-width:460px){
+  .day{grid-template-columns:28px minmax(0,1fr);gap:8px}
+  .station{width:28px;height:28px;border-width:3px;font-size:12px}
+  .day::before{left:11px;width:5px;top:14px}
+  .box{padding:12px}
+}
+</style>
+
+<style id="report-css">
+.report{background:#fff;color:#14213a;font:13px/1.5 'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;width:100%;max-width:860px;min-width:0;margin:0 auto;padding:24px;text-align:left;border-radius:10px}
+.report *{box-sizing:border-box}
+.report h2,.report h3,.report p,.report ul{margin:0}
+.report h2,.report h3{font-family:inherit;text-wrap:balance}
+.rp-kicker{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#56637a}
+.rp-title{font-size:26px;font-weight:800;line-height:1.2;margin:2px 0 4px!important}
+.rp-sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.rp-sum>div{border:1px solid #d5dce8;border-radius:8px;padding:10px 14px;display:flex;flex-direction:column}
+.rp-sum span{font-size:12px;color:#56637a}
+.rp-sum strong{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rp-scroll{overflow-x:auto;margin:6px 0 14px}
+.report table{width:100%;border-collapse:collapse;font-size:12.5px;margin:0}
+.report th,.report td{padding:5px 8px;border-bottom:1px solid #e3e8f0;text-align:left;vertical-align:top}
+.report th{font-size:11px;color:#56637a;font-weight:700}
+.report td.r,.report th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.report tfoot td{font-weight:800;border-bottom:0;border-top:2px solid #14213a}
+.rp-h2{font-size:16px;font-weight:800;margin:18px 0 8px!important;padding-bottom:4px;border-bottom:2px solid #14213a}
+.rp-day{border:1px solid #d5dce8;border-radius:8px;padding:8px 12px;margin:0 0 10px;break-inside:avoid;page-break-inside:avoid}
+.rp-dayhead{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline}
+.rp-dayhead h3{font-size:14px;font-weight:800}
+.rp-city{font-size:11px;font-weight:700;border:1.5px solid #1c4b91;color:#1c4b91;border-radius:4px;padding:0 6px}
+.rp-dayhead b{margin-left:auto;font-variant-numeric:tabular-nums}
+.rp-day ul{list-style:none;padding:0;margin:4px 0 0!important}
+.rp-day li{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+.rp-day li span:last-child{font-variant-numeric:tabular-nums}
+.rp-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rp-day li.rp-price span:last-child{white-space:nowrap}
+.rp-meta{color:#56637a;font-size:12px}
+.rp-note{font-size:11.5px;color:#56637a;margin-top:10px!important}
+@media (max-width:560px){.report{padding:16px}.rp-sum{grid-template-columns:1fr}.rp-title{font-size:22px}}
+@media print{
+  @page{size:A4;margin:12mm}
+  .report{max-width:none;padding:0;border-radius:0;font-size:11.5px}
+  .rp-title{font-size:22px}
+  .rp-h2{break-after:avoid}
+  .rp-scroll{overflow:visible}
+  .report table{break-inside:auto}.report tr{break-inside:avoid}
+}
+</style>
+
+<div id="app"><div class="wrap">Memuat budget trip…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+(() => {
+const html = htm.bind(React.createElement);
+const {useState, useEffect, useSyncExternalStore} = React;
+
+/* ---------- data ---------- */
+const COLLS = ["trip","flights","hotels","activities","rides","others","days","members","payments"];
+const LISTS = ["flights","hotels","activities","rides","others","days"];
+const DEFAULTS = {name:"Trip kantor ke Jepang", destination:"", currency:"JPY", days:7, startDate:"", pax:4, rate:115, food:4500, transport:1200, buffer:10, isSample:false, fundingTarget:"person"};
+const MAXDAYS = 30;
+const emptyState = () => Object.fromEntries(COLLS.map(c => [c, {}]));
+const originalTripId = "group";
+const activeTripId = new URLSearchParams(location.search).get("trip") ?? originalTripId;
+const tripPath = id => id === originalTripId ? "/" : "/?trip=" + encodeURIComponent(id);
+
+function sampleData(){
+  const list = (p, rows) => Object.fromEntries(rows.map((r,i) => [p+(i+1), {ord:i+1, ...r}]));
+  const items = (p, rows) => list(p, rows.map(([day,name,price]) => ({day,name,price,cur:"JPY"})));
+  const timed = (p, rows) => list(p, rows.map(([day,time,name,price]) => ({day,time,name,price,cur:"JPY"})));
+  const day = (place, note, hotelId="auto", food=null, transport=null) => ({place, note, hotelId, food, transport});
+  const hotel = (city, name, price) => ({city, name, price, cur:"JPY", rooms:null});
+  const idr = (name, price) => ({name, price, cur:"IDR"});
+  return {
+    trip:{settings:{...DEFAULTS, name:"Trip Jepang Maret 2028", destination:"Jepang", days:9, startDate:"2028-03-11", food:4500, transport:500, isSample:true}},
+    flights:list("f", [
+      {...idr("Medan → Singapore → Osaka (Scoot + bagasi 20 kg)", 5700000), leg:"berangkat"},
+      {...idr("Tokyo Narita → Singapore → Medan (Scoot + bagasi 20 kg)", 5900000), leg:"pulang"}]),
+    hotels:list("h", [
+      hotel("Osaka", "Business hotel area Namba, twin (estimasi + pajak)", 14400),
+      hotel("Kyoto", "Business hotel dekat Stasiun Kyoto, twin (estimasi + pajak)", 20800),
+      hotel("Kawaguchiko", "Hotel dekat Stasiun Kawaguchiko, tanpa makan (estimasi + pajak)", 22400),
+      hotel("Tokyo", "Business hotel area Ueno/Asakusa, twin (estimasi)", 18000)]),
+    activities:timed("a", [
+      [2,"09.00–11.30","Osaka Castle (menara utama)",1200], [2,"13.00–15.00","Shinsekai + Tsutenkaku",1000], [2,"17.00–19.00","Umeda Sky Building",2000],
+      [3,"13.00–16.00","Ohara: kuil Sanzen-in",700], [4,"08.30–11.30","Kurama-dera + kereta kabel",700], [4,"12.00–13.30","Kuil Kifune, Kibune",0],
+      [4,"15.30–18.00","Kawasan tradisional + Kiyomizu-dera",500], [6,"08.00–10.00","Fuji view: Panoramic Ropeway PP",1200], [6,"10.30–12.00","Oshino Hakkai",0],
+      [7,"09.00–11.00","Asakusa & Senso-ji",0], [7,"16.30–18.30","Shibuya Sky (slot sore)",3400]]),
+    rides:items("r", [
+      [1,"Nankai: bandara Kansai → Namba",970], [3,"Kereta Osaka → Kyoto (perkiraan)",600], [3,"Bus Kyoto ↔ Ohara PP",1260],
+      [4,"Eizan Railway 1 hari (Kurama & Kibune)",1200], [5,"Shinkansen Kyoto → Mishima (reserved)",11110], [5,"Bus Mishima → Kawaguchiko",2700],
+      [6,"Bus lokal Kawaguchiko & Oshino (perkiraan)",1500], [6,"Highway bus Kawaguchiko → Tokyo",2300],
+      [7,"Tokyo Subway Ticket 48 jam",1500], [9,"Keisei Skyliner → bandara Narita",2580]]),
+    others:list("o", [
+      idr("Visa (isi 0 jika e-paspor + visa waiver)", 1650000), idr("eSIM / WiFi", 200000), idr("Asuransi perjalanan", 250000),
+      {name:"Loker / kirim koper", price:1000, cur:"JPY"}, idr("Belanja & oleh-oleh pribadi (isi sendiri)", 0)]),
+    days:{
+      d1:day("Medan – Singapore – Osaka", "Penerbangan", "h1", 3000, 0),
+      d2:day("Osaka", "Osaka Castle, Shinsekai, Umeda", "auto", null, 900),
+      d3:day("Kyoto", "Perjalanan ke Kyoto, Ohara", "h2"),
+      d4:day("Kyoto", "Kibune, Kurama dan kawasan tradisional"),
+      d5:day("Kawaguchiko", "Perjalanan dari Kyoto via Mishima, check-in hotel", "h3"),
+      d6:day("Kawaguchiko – Tokyo", "Fuji view, Oshino Hakkai, perjalanan ke Tokyo", "h4"),
+      d7:day("Tokyo", "Eksplorasi kawasan Tokyo"),
+      d8:day("Tokyo", "Free day, shopping dan kuliner", "auto", 6000),
+      d9:day("Tokyo – Singapore – Medan", "Penerbangan pulang", "auto", 3000, 0)
+    }
+  };
+}
+
+const store = (() => {
+  let remote = emptyState(), revision = 0, pending = [], timer, active;
+  let mode = "loading", error = "", expired = false, linkError = "";
+  let snap = {state:remote, meta:{mode, saving:false, error}};
+  const subs = new Set();
+  const beforeUnload = event => { event.preventDefault(); event.returnValue = ""; };
+  const emit = () => {
+    let view = Object.fromEntries(COLLS.map(coll => [coll, {...remote[coll]}]));
+    for (const {op, coll, id, patch, state, existing, preserveFunding} of pending) {
+      if (op === "replace") {
+        const previous = view;
+        view = Object.fromEntries(COLLS.map(key => [key, {...state[key]}]));
+        if (preserveFunding) { view.members = previous.members; view.payments = previous.payments; }
+        continue;
+      }
+      if (op === "put") {
+        if (!existing || view[coll][id]) view[coll][id] = {...view[coll][id], ...patch};
+      } else {
+        delete view[coll][id];
+        if (coll === "members") Object.entries(view.payments).forEach(([key, payment]) => { if (payment.memberId === id) delete view.payments[key]; });
+      }
+    }
+    if (pending.length) window.addEventListener("beforeunload", beforeUnload);
+    else window.removeEventListener("beforeunload", beforeUnload);
+    snap = {state:view, meta:{mode, saving:pending.length > 0, error: error || linkError, expired}};
+    subs.forEach(listener => listener());
+  };
+  const schedule = (delay=550) => { clearTimeout(timer); timer = setTimeout(sync, delay); };
+  async function sync() {
+    if (active) return active;
+    if (mode === "link" || mode === "missing" || expired) return false;
+    clearTimeout(timer);
+    const batch = pending.slice(0, 1000);
+    active = (async () => {
+      try {
+        const options = batch.length ? {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({changes:batch, initial: activeTripId === originalTripId && revision === 0 ? sampleData() : undefined})} : {};
+        const response = await fetch("/api/trip?id=" + encodeURIComponent(activeTripId), {...options, signal:AbortSignal.timeout(15000)});
+        if (response.status === 401) {
+          if (!pending.length) { location.reload(); return false; }
+          expired = true;
+          error = "Sesi berakhir. Masuk kembali di tab baru, lalu coba simpan lagi di sini.";
+          return false;
+        }
+        const result = await response.json();
+        if (!response.ok) {
+          if (response.status === 404) { mode = "missing"; pending = []; }
+          throw new Error(result.error || "Data trip belum bisa dijangkau.");
+        }
+        pending = pending.slice(batch.length);
+        if (mode !== "shared" || revision !== result.revision || batch.length) {
+          revision = result.revision;
+          remote = {...emptyState(), ...(result.state || sampleData())};
+        }
+        mode = "shared";
+        error = "";
+        if (pending.length) schedule();
+        return pending.length === 0;
+      } catch (failure) {
+        error = failure.name === "TypeError" || failure.name === "TimeoutError" ? "Koneksi terputus. Perubahan yang belum tersimpan tetap ada selama tab ini terbuka." : failure.message;
+        if (pending.length) schedule(7000);
+        return false;
+      } finally { active = null; emit(); }
+    })();
+    return active;
+  }
+  function queue(change) {
+    if (mode !== "shared") return;
+    pending.push(change);
+    linkError = "";
+    emit(); schedule();
+  }
+  function put(coll, id, patch, existing=false) {
+    const values = Object.fromEntries(Object.entries(patch).map(([key,value]) => [key, typeof value === "string" ? value.slice(0, 2000) : value]));
+    queue({op:"put", coll, id, patch:values, existing});
+  }
+  async function init() {
+    if (/^#plan=/i.test(location.hash)) {
+      let got;
+      try { got = await readInput(safeDecode(location.hash.slice(6))); } catch {}
+      if (got) { remote = got.data; mode = "link"; emit(); return; }
+      linkError = "Tautan lama tidak bisa dibaca. Rencana bersama ditampilkan.";
+    }
+    sync();
+    setInterval(() => { if (!document.hidden && !pending.length) sync(); }, 8000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden || pending.length) sync(); });
+    window.addEventListener("online", sync);
+  }
+  const save = async () => {
+    expired = false;
+    if (active) await active;
+    return sync();
+  };
+  const remove = (coll, id) => queue({op:"remove", coll, id});
+  /* perjalanan dihapus: perubahan yang tertunda tidak dikirim lagi */
+  const discard = () => { clearTimeout(timer); pending = []; mode = "missing"; emit(); };
+  const replaceAll = (state, preserveFunding=false) => queue({op:"replace", state, preserveFunding});
+  return {init, put, remove, replaceAll, save, discard, subscribe: listener => (subs.add(listener), () => subs.delete(listener)), get: () => snap};
+})();
+
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const setTrip = patch => {
+  const cur = store.get().state.trip.settings;
+  store.put("trip", "settings", cur ? patch : {...DEFAULTS, ...patch});
+};
+const setDay = (n, patch) => {
+  const cur = store.get().state.days["d"+n];
+  store.put("days", "d"+n, cur ? patch : {hotelId:"auto", food:null, transport:null, note:"", place:"", ...patch});
+};
+
+/* ---------- hitungan ---------- */
+const nf = new Intl.NumberFormat("id-ID", {maximumFractionDigits:2});
+const currencyCode = value => typeof value === "string" && /^[A-Z]{3}$/.test(value) ? value : "JPY";
+const currencyLabel = code => code === "JPY" ? "¥" : code === "IDR" ? "Rp" : code;
+const currencyOptions = code => code === "IDR" ? [["IDR", "Rupiah"]] : [["IDR", "Rupiah"], ["LOCAL", code === "JPY" ? "Yen" : code]];
+const rateText = c => c.currency === "IDR" ? "Mata uang: Rupiah" : `Kurs 1 ${c.currency} = Rp ${nf.format(c.rate)}`;
+const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+const clamp = (v,min,max) => Math.min(max, Math.max(min, Math.round(Number(v) || min)));
+const sum = (arr, f) => arr.reduce((a,x) => a + f(x), 0);
+
+function dateFor(start, n) {
+  if (!start) return "";
+  const d = new Date(start + "T00:00:00");
+  if (isNaN(d)) return "";
+  d.setDate(d.getDate() + n - 1);
+  return d.toLocaleDateString("id-ID", {weekday:"short", day:"numeric", month:"short"});
+}
+
+function compute(st) {
+  const s = {...DEFAULTS, ...(st.trip.settings || {})};
+  const currency = currencyCode(s.currency);
+  const rate = currency === "IDR" ? 1 : num(s.rate) || (currency === "JPY" ? DEFAULTS.rate : 1);
+  const D = clamp(s.days,1,MAXDAYS), P = clamp(s.pax,1,200);
+  const idr = (amount, cur) => num(amount) * (cur === "IDR" ? 1 : rate);
+  const list = c => Object.entries(st[c]).map(([id,v]) => ({...v, id})).sort((a,b) => (a.ord||0) - (b.ord||0) || a.id.localeCompare(b.id));
+  const flights = list("flights"), hotels = list("hotels"), activities = list("activities"), rides = list("rides"), others = list("others");
+  const hotelBy = Object.fromEntries(hotels.map(h => [h.id, h]));
+  const roomsOf = h => num(h.rooms) || Math.ceil(P/2);
+  const cities = [...new Set(hotels.map(h => (h.city||"").trim().toLowerCase()).filter(Boolean))];
+  const cityColor = h => { const i = h ? cities.indexOf((h.city||"").trim().toLowerCase()) : -1; return i < 0 ? "var(--line-strong)" : `var(--c${i % 5 + 1})`; };
+
+  const nights = {}, days = [];
+  let carry = null;
+  for (let n = 1; n <= D; n++) {
+    const doc = st.days["d"+n] || {};
+    let choice = doc.hotelId || "auto";
+    if (choice !== "auto" && choice !== "none" && !hotelBy[choice]) choice = "auto";
+    const inherited = n < D && carry ? hotelBy[carry] : null;
+    const hotel = choice === "auto" ? inherited : choice === "none" ? null : hotelBy[choice];
+    if (choice !== "auto" && choice !== "none") carry = choice;
+    if (hotel) (nights[hotel.id] = nights[hotel.id] || []).push(n);
+    const foodY = num(doc.food ?? s.food), transY = num(doc.transport ?? s.transport);
+    const fl = flights.filter(f => (f.leg === "pulang" ? D : 1) === n);
+    const acts = activities.filter(a => a.day === n), rds = rides.filter(r => r.day === n);
+    const cost = {
+      flight: sum(fl, f => idr(f.price,f.cur)) * P,
+      city: (transY * rate + sum(rds, r => idr(r.price,r.cur))) * P,
+      food: foodY * rate * P,
+      activity: sum(acts, a => idr(a.price,a.cur)) * P,
+      hotel: hotel ? idr(hotel.price,hotel.cur) * roomsOf(hotel) : 0
+    };
+    days.push({n, doc, choice, inherited, hotel, fl, acts, rds, foodY, transY, cost, total: sum(Object.values(cost), x => x), date: dateFor(s.startDate, n)});
+  }
+  const cats = {};
+  ["flight","city","food","activity","hotel"].forEach(k => cats[k] = sum(days, d => d.cost[k]));
+  cats.other = sum(others, o => idr(o.price,o.cur)) * P;
+  cats.buffer = sum(Object.values(cats), x => x) * Math.min(num(s.buffer),100) / 100;
+  const total = sum(Object.values(cats), x => x);
+  const loose = x => !(x.day >= 1 && x.day <= D);
+  return {s, D, P, rate, currency, idr, flights, hotels, activities, rides, others, hotelBy, roomsOf, cityColor, nights, days, cats, total,
+          looseActs: activities.filter(loose), looseRides: rides.filter(loose),
+          noHotel: days.filter(d => d.n < D && !d.hotel && d.choice !== "none").map(d => d.n)};
+}
+
+const money = (idrValue, cur, rate, currency="JPY") => {
+  if (cur === "IDR" || currency === "IDR") return "Rp " + nf.format(Math.round(idrValue));
+  return currency === "JPY" ? "¥" + nf.format(Math.round(idrValue / rate)) : currency + " " + nf.format(idrValue / rate);
+};
+const CATS = [["flight","Tiket pesawat","transport"],["city","Transport kota","transport"],["food","Makan","makan"],["activity","Activity","activity"],["hotel","Hotel","hotel"],["other","Lain-lain","lain"],["buffer","Dana cadangan","lain"]];
+/* urutan activity di laporan: yang punya waktu lebih dulu, diurutkan dari jam mulai */
+const byTime = list => [...list].sort((a, b) => !a.time - !b.time || String(a.time || "").localeCompare(String(b.time || ""), "id", {numeric:true}));
+const timedName = x => [x.time, x.name].filter(Boolean).join(" ");
+const hari = ns => {
+  const out = [];
+  ns.forEach(n => { const last = out[out.length-1]; if (last && n === last[1]+1) last[1] = n; else out.push([n,n]); });
+  return out.map(([a,b]) => a === b ? a : `${a}–${b}`).join(", ");
+};
+
+/* ---------- komponen kecil ---------- */
+function NumInput({id, value, onValue, label, placeholder, emptyValue=0, decimal, autoFocus}) {
+  const [draft, setDraft] = useState(null);
+  const blank = value === null || value === undefined || value === "";
+  const shown = draft !== null ? draft : blank ? "" : nf.format(value);
+  return html`<input id=${id} className="num" inputMode=${decimal ? "decimal" : "numeric"} aria-label=${label} placeholder=${placeholder} autoFocus=${autoFocus} value=${shown}
+    onFocus=${e => { const el = e.target, raw = blank ? "" : String(value).replace(".", ","); setDraft(raw); requestAnimationFrame(() => { if (raw && el.value === raw) el.select(); }); }}
+    onChange=${e => {
+      let t = e.target.value.replace(decimal ? /[^\d,.]/g : /\D/g, "").slice(0,11);
+      setDraft(t);
+      const n = Number(t.replace(",", "."));
+      onValue(t === "" ? emptyValue : Number.isFinite(n) ? n : emptyValue);
+    }}
+    onBlur=${() => setDraft(null)} />`;
+}
+
+function Money({id, price, cur, onPrice, onCur, label, currency}) {
+  const local = currency !== "IDR" && cur !== "IDR";
+  return html`<span className="money">
+    <select aria-label=${"Mata uang " + label} disabled=${currency === "IDR"} value=${local ? "LOCAL" : "IDR"} onChange=${e => onCur(e.target.value)}>
+      ${currency !== "IDR" && html`<option value="LOCAL">${currencyLabel(currency)}</option>`}<option value="IDR">Rp</option>
+    </select>
+    <${NumInput} id=${id} label=${label} value=${price} decimal=${local && currency !== "JPY"} onValue=${onPrice} />
+  </span>`;
+}
+
+function Stepper({id, value, min, max, onValue, label}) {
+  return html`<span className="step">
+    <button type="button" aria-label=${"Kurangi " + label} disabled=${value <= min} onClick=${() => onValue(value - 1)}>−</button>
+    <input id=${id} className="num" inputMode="numeric" aria-label=${label} value=${value} onFocus=${e => e.target.select()}
+      onChange=${e => { const t = e.target.value.replace(/\D/g, ""); if (t) onValue(clamp(t.slice(-3), min, max)); }} />
+    <button type="button" aria-label=${"Tambah " + label} disabled=${value >= max} onClick=${() => onValue(value + 1)}>+</button>
+  </span>`;
+}
+
+function del(coll, item, toast) {
+  const {id, ...data} = item;
+  store.remove(coll, id);
+  toast({msg: `“${item.name || "Item tanpa nama"}” dihapus`, label:"Urungkan", run: () => store.put(coll, id, data)});
+}
+
+/* baris activity / tiket kereta, dipakai di itinerary dan di tab masing-masing */
+function Item({coll, item, c, toast, focusId}) {
+  const kind = coll === "activities" ? "activity" : "tiket transport";
+  const timed = coll === "activities";
+  return html`<div className=${timed ? "item timed" : "item"}>
+    ${timed && html`<input id=${coll+item.id+"t"} className="num" aria-label=${"Waktu " + (item.name || kind)} placeholder="08.00–19.00" maxLength="40" value=${item.time || ""}
+      onChange=${e => store.put(coll, item.id, {time: e.target.value})} />`}
+    <input id=${coll+item.id+"n"} aria-label=${"Nama " + kind} placeholder=${"Nama " + kind} value=${item.name || ""} autoFocus=${focusId === item.id}
+      onChange=${e => store.put(coll, item.id, {name: e.target.value})} />
+    <${Money} id=${coll+item.id+"p"} label=${"Harga per orang " + (item.name || kind)} price=${item.price} cur=${item.cur} currency=${c.currency}
+      onPrice=${v => store.put(coll, item.id, {price:v})} onCur=${v => store.put(coll, item.id, {cur:v})} />
+    <select aria-label="Hari" value=${item.day >= 1 && item.day <= c.D ? item.day : 0} onChange=${e => store.put(coll, item.id, {day: Number(e.target.value)})}>
+      ${c.days.map(d => html`<option key=${d.n} value=${d.n}>${`Hari ${d.n}`}</option>`)}
+      <option value="0">Belum dijadwal</option>
+    </select>
+    <button type="button" className="x" aria-label=${"Hapus " + (item.name || kind)} onClick=${() => del(coll, item, toast)}>×</button>
+  </div>`;
+}
+
+const addItem = (coll, extra, setFocus) => {
+  const id = uid(coll[0]);
+  store.put(coll, id, {ord: Date.now(), name:"", price:0, cur:"LOCAL", ...extra});
+  setFocus && setFocus(id);
+  return id;
+};
+
+/* ---------- itinerary ---------- */
+function DayCard({d, c, show, toast, focusId, setFocus, go}) {
+  const city = d.doc.place || (d.hotel && d.hotel.city);
+  const autoLabel = d.n === c.D ? "Tidak menginap (hari pulang)" : d.inherited ? `Sama seperti sebelumnya: ${d.inherited.name || "hotel tanpa nama"}` : "Belum dipilih";
+  return html`<li className="day" style=${{"--lc": c.cityColor(d.hotel)}}>
+    <div className="station" aria-hidden="true">${d.n}</div>
+    <article className="box">
+      <div className="dayhead">
+        <h3>Hari ${d.n}${d.date ? ` · ${d.date}` : ""}${city ? html`<span className="city">${city}</span>` : null}</h3>
+        <div className="daytotal num"><strong>${show(d.total / c.P)}</strong><span className="small muted">per orang · grup ${show(d.total)}</span></div>
+      </div>
+      <div className="plan">
+        <label className="f">Kota / rute
+          <input id=${"place"+d.n} placeholder=${(d.hotel && d.hotel.city) || "Kota hari ini"} value=${d.doc.place || ""} onChange=${e => setDay(d.n, {place: e.target.value})} />
+        </label>
+        <label className="f">Agenda
+          <input id=${"note"+d.n} placeholder="Tujuan dan kegiatan hari ini" value=${d.doc.note || ""} onChange=${e => setDay(d.n, {note: e.target.value})} />
+        </label>
+      </div>
+      <div className="fields">
+        <label className="f">Menginap di
+          <select id=${"hotel"+d.n} value=${d.choice} onChange=${e => setDay(d.n, {hotelId: e.target.value})}>
+            <option value="auto">${autoLabel}</option>
+            ${c.hotels.map(h => html`<option key=${h.id} value=${h.id}>${`${h.city || "Kota?"} · ${h.name || "Hotel tanpa nama"}`}</option>`)}
+            <option value="none">Tidak pakai hotel malam ini</option>
+          </select>
+        </label>
+        <label className="f">Makan / orang (${currencyLabel(c.currency)})
+          <${NumInput} id=${"food"+d.n} value=${d.doc.food} decimal=${!["IDR", "JPY"].includes(c.currency)} emptyValue=${null} placeholder=${nf.format(num(c.s.food))} onValue=${v => setDay(d.n, {food:v})} />
+        </label>
+        <label className="f">Transport kota / orang (${currencyLabel(c.currency)})
+          <${NumInput} id=${"trans"+d.n} value=${d.doc.transport} decimal=${!["IDR", "JPY"].includes(c.currency)} emptyValue=${null} placeholder=${nf.format(num(c.s.transport))} onValue=${v => setDay(d.n, {transport:v})} />
+        </label>
+      </div>
+      ${d.fl.map(f => html`<div key=${f.id} className="flight">
+        <span>✈ ${f.name || "Tiket pesawat"} <button type="button" className="link" onClick=${() => go("transport")}>ubah</button></span>
+        <span className="num">${show(c.idr(f.price,f.cur))}</span>
+      </div>`)}
+      ${d.acts.length > 0 && html`<div className="group"><b>Activity: waktu, nama, harga per orang</b>
+        ${d.acts.map(a => html`<${Item} key=${a.id} coll="activities" item=${a} c=${c} toast=${toast} focusId=${focusId} />`)}</div>`}
+      ${d.rds.length > 0 && html`<div className="group"><b>Tiket kereta / bus (harga per orang)</b>
+        ${d.rds.map(r => html`<${Item} key=${r.id} coll="rides" item=${r} c=${c} toast=${toast} focusId=${focusId} />`)}</div>`}
+      <div className="row-btns">
+        <button type="button" onClick=${() => addItem("activities", {day:d.n}, setFocus)}>+ Activity</button>
+        <button type="button" onClick=${() => addItem("rides", {day:d.n}, setFocus)}>+ Tiket kereta/bus</button>
+      </div>
+    </article>
+  </li>`;
+}
+
+function DayTable({c, show}) {
+  const P = c.P, daily = sum(c.days, d => d.total);
+  return html`<div className="tablewrap"><table>
+    <thead><tr><th>Hari</th><th>Kota</th><th>Agenda</th><th className="r">Makan</th><th className="r">Transport</th><th className="r">Activity</th><th className="r">Hotel</th><th className="r">Total</th></tr></thead>
+    <tbody>${c.days.map(d => html`<tr key=${d.n}>
+      <td style=${{whiteSpace:"nowrap"}}><b>${d.n}</b><div className="small muted">${d.date}</div></td>
+      <td style=${{minWidth:"120px"}}><b>${d.doc.place || (d.hotel && d.hotel.city) || "–"}</b></td>
+      <td style=${{minWidth:"220px"}}>${d.doc.note}<div className="small muted">${d.hotel ? "Menginap di " + (d.hotel.city || d.hotel.name) : ""}</div></td>
+      <td className="r">${show(d.cost.food/P)}</td>
+      <td className="r">${show((d.cost.city + d.cost.flight)/P)}</td>
+      <td className="r">${show(d.cost.activity/P)}</td>
+      <td className="r">${show(d.cost.hotel/P)}</td>
+      <td className="r"><b>${show(d.total/P)}</b></td>
+    </tr>`)}</tbody>
+    <tfoot><tr><td colSpan="3">Total per orang</td>
+      <td className="r">${show(c.cats.food/P)}</td><td className="r">${show((c.cats.city+c.cats.flight)/P)}</td>
+      <td className="r">${show(c.cats.activity/P)}</td><td className="r">${show(c.cats.hotel/P)}</td><td className="r">${show(daily/P)}</td>
+    </tr></tfoot>
+  </table></div>`;
+}
+
+function Itinerary(props) {
+  const {c, show, toast, focusId, go, view, setView} = props;
+  const loose = [...c.looseActs.map(x => ["activities",x]), ...c.looseRides.map(x => ["rides",x])];
+  const empty = !c.flights.length && !c.hotels.length && !c.activities.length && !c.rides.length;
+  return html`<div className="panel">
+    <div className="boxhead">
+      <h2>Itinerary ${c.D} hari ${c.D - 1} malam</h2>
+      <div className="seg" role="group" aria-label="Tampilan itinerary">
+        <button type="button" aria-pressed=${view === "detail"} onClick=${() => setView("detail")}>Isi per hari</button>
+        <button type="button" aria-pressed=${view === "tabel"} onClick=${() => setView("tabel")}>Tabel ringkas</button>
+      </div>
+    </div>
+    ${empty && html`<div className="box"><p>Belum ada biaya terperinci. Isi tujuan dan agenda di bawah, atau tambahkan biaya lewat tab Transport, Hotel, dan Activity.</p>
+      ${activeTripId === originalTripId && !Object.keys(props.state.days).length && html`<div className="row-btns"><button type="button" onClick=${loadSample}>Isi dengan contoh Jepang</button></div>`}</div>`}
+    ${c.noHotel.length > 0 && c.hotels.length > 0 && html`<div className="note">Belum ada hotel untuk malam hari ke-${hari(c.noHotel)}. Pilih di kolom “Menginap di”.</div>`}
+    ${view === "tabel" ? html`<${DayTable} c=${c} show=${show} />` : html`<ol className="rail">
+      ${c.days.map(d => html`<${DayCard} key=${d.n} ...${props} d=${d} />`)}
+    </ol>`}
+    <div className="row-btns">
+      <button type="button" disabled=${c.D >= MAXDAYS} onClick=${() => setTrip({days: c.D + 1})}>+ Tambah hari</button>
+      <button type="button" disabled=${c.D <= 1} onClick=${() => setTrip({days: c.D - 1})}>Kurangi hari terakhir</button>
+      <span className="small muted">Angka per hari belum termasuk lain-lain dan dana cadangan.</span>
+    </div>
+    ${loose.length > 0 && html`<div className="box">
+      <h3>Belum dijadwalkan (${loose.length})</h3>
+      <p className="muted small">Item ini belum masuk total. Pilih harinya supaya ikut dihitung.</p>
+      ${loose.map(([coll,x]) => html`<${Item} key=${x.id} coll=${coll} item=${x} c=${c} toast=${toast} focusId=${focusId} />`)}
+    </div>`}
+  </div>`;
+}
+
+/* ---------- tab isian ---------- */
+function Transport({c, show, toast, focusId, setFocus}) {
+  return html`<div className="panel">
+    <section className="box">
+      <div className="boxhead"><h2>Tiket pesawat</h2><span className="num">${show(c.cats.flight / c.P)} / orang</span></div>
+      <p className="small muted">Harga per orang. Tiket berangkat dan PP muncul di Hari 1, tiket pulang di hari terakhir.</p>
+      ${c.flights.map(f => html`<div key=${f.id} className="item">
+        <input id=${"fl"+f.id} aria-label="Rute dan maskapai" placeholder="Rute / maskapai" value=${f.name || ""} autoFocus=${focusId === f.id} onChange=${e => store.put("flights", f.id, {name:e.target.value})} />
+        <${Money} id=${"flp"+f.id} label="Harga tiket per orang" price=${f.price} cur=${f.cur} currency=${c.currency} onPrice=${v => store.put("flights", f.id, {price:v})} onCur=${v => store.put("flights", f.id, {cur:v})} />
+        <select aria-label="Jenis tiket" value=${f.leg || "pp"} onChange=${e => store.put("flights", f.id, {leg:e.target.value})}>
+          <option value="berangkat">Berangkat</option><option value="pulang">Pulang</option><option value="pp">Pulang-pergi</option>
+        </select>
+        <button type="button" className="x" aria-label="Hapus tiket" onClick=${() => del("flights", f, toast)}>×</button>
+      </div>`)}
+      <div><button type="button" onClick=${() => addItem("flights", {cur:"IDR", leg:"pp"}, setFocus)}>+ Tiket pesawat</button></div>
+    </section>
+    <section className="box">
+      <div className="boxhead"><h2>Transport kota</h2><span className="num">${show(c.cats.city / c.P)} / orang</span></div>
+      <label className="f" style=${{maxWidth:"280px"}}>Transport lokal per orang per hari (${currencyLabel(c.currency)})
+        <${NumInput} id="transport-default" value=${c.s.transport} decimal=${!["IDR", "JPY"].includes(c.currency)} onValue=${v => setTrip({transport:v})} />
+      </label>
+      <p className="small muted">Hari yang berbeda bisa diisi sendiri di Itinerary.</p>
+      <h3>Tiket antarkota, bandara, dan pass</h3>
+      ${c.rides.map(r => html`<${Item} key=${r.id} coll="rides" item=${r} c=${c} toast=${toast} focusId=${focusId} />`)}
+      <div><button type="button" onClick=${() => addItem("rides", {day:1}, setFocus)}>+ Tiket kereta/bus</button></div>
+    </section>
+  </div>`;
+}
+
+function Food({c, show}) {
+  return html`<div className="panel"><section className="box">
+    <div className="boxhead"><h2>Makan</h2><span className="num">${show(c.cats.food / c.P)} / orang</span></div>
+    <div className="fields" style=${{gridTemplateColumns:"1fr 1fr"}}>
+      <label className="f">Lama travel (hari)
+        <${Stepper} id="food-days" label="lama travel" value=${c.D} min=${1} max=${MAXDAYS} onValue=${v => setTrip({days:v})} />
+      </label>
+      <label className="f">Biaya makan per orang per hari (${currencyLabel(c.currency)})
+        <${NumInput} id="food-default" value=${c.s.food} decimal=${!["IDR", "JPY"].includes(c.currency)} onValue=${v => setTrip({food:v})} />
+      </label>
+    </div>
+    <p className="formula num">Total makan rombongan (${c.D} hari, ${c.P} orang): <b>${show(c.cats.food)}</b></p>
+    <h3>Atur per hari</h3>
+    <p className="small muted">Kosongkan untuk memakai angka harian di atas.</p>
+    <div className="tablewrap"><table>
+      <thead><tr><th>Hari</th><th>Makan / orang (${currencyLabel(c.currency)})</th><th className="r">Total grup</th></tr></thead>
+      <tbody>${c.days.map(d => html`<tr key=${d.n}>
+        <td><b>${d.n}</b> <span className="small muted">${d.date}</span></td>
+        <td><${NumInput} id=${"foodrow"+d.n} label=${"Makan hari " + d.n} value=${d.doc.food} decimal=${!["IDR", "JPY"].includes(c.currency)} emptyValue=${null} placeholder=${nf.format(num(c.s.food))} onValue=${v => setDay(d.n, {food:v})} /></td>
+        <td className="r">${show(d.cost.food)}</td>
+      </tr>`)}</tbody>
+    </table></div>
+  </section></div>`;
+}
+
+function Activities({c, show, toast, focusId, setFocus}) {
+  const sorted = [...c.activities].sort((a,b) => (a.day || 99) - (b.day || 99));
+  return html`<div className="panel"><section className="box">
+    <div className="boxhead"><h2>Activity</h2><span className="num">${show(c.cats.activity / c.P)} / orang</span></div>
+    <p className="small muted">Isi waktu (misalnya 08.00–19.00), nama activity, harga per orang, lalu pilih harinya.</p>
+    ${sorted.map(a => html`<${Item} key=${a.id} coll="activities" item=${a} c=${c} toast=${toast} focusId=${focusId} />`)}
+    <div><button type="button" onClick=${() => addItem("activities", {day:1}, setFocus)}>+ Activity</button></div>
+  </section></div>`;
+}
+
+function addHotel(c, setFocus) {
+  const id = addItem("hotels", {city:"", rooms:null}, setFocus);
+  if (!Object.keys(c.nights).length) setDay(1, {hotelId:id});
+}
+
+function Hotels({c, show, toast, focusId, setFocus, go}) {
+  return html`<div className="panel"><section className="box">
+    <div className="boxhead"><h2>Hotel</h2><span className="num">${show(c.cats.hotel / c.P)} / orang</span></div>
+    <p className="small muted">Harga per malam untuk satu kamar. Jumlah kamar kosong berarti otomatis 2 orang per kamar.</p>
+    ${c.hotels.map(h => { const ns = c.nights[h.id] || []; return html`<div key=${h.id} className="group">
+      <div className="hotel">
+        <label className="f">Kota<input id=${"hc"+h.id} placeholder="Nama kota" value=${h.city || ""} autoFocus=${focusId === h.id} onChange=${e => store.put("hotels", h.id, {city:e.target.value})} /></label>
+        <label className="f">Nama hotel<input id=${"hn"+h.id} placeholder="Nama hotel" value=${h.name || ""} onChange=${e => store.put("hotels", h.id, {name:e.target.value})} /></label>
+        <label className="f">Biaya per malam
+          <${Money} id=${"hp"+h.id} label="Biaya per malam" price=${h.price} cur=${h.cur} currency=${c.currency} onPrice=${v => store.put("hotels", h.id, {price:v})} onCur=${v => store.put("hotels", h.id, {cur:v})} />
+        </label>
+        <label className="f">Kamar
+          <${NumInput} id=${"hr"+h.id} value=${h.rooms} emptyValue=${null} placeholder=${String(Math.ceil(c.P/2))} onValue=${v => store.put("hotels", h.id, {rooms:v})} />
+        </label>
+        <button type="button" className="x" aria-label=${"Hapus " + (h.name || "hotel")} onClick=${() => del("hotels", h, toast)}>×</button>
+      </div>
+      <div className="hotelmeta small" style=${{"--lc": c.cityColor(h)}}>
+        <span className="dot"></span>
+        ${ns.length ? html`<span className="num">${ns.length} malam (hari ${hari(ns)}) × ${c.roomsOf(h)} kamar = <b>${show(c.idr(h.price,h.cur) * c.roomsOf(h) * ns.length)}</b></span>`
+          : html`<span>Belum dipakai di itinerary, jadi belum dihitung.</span>`}
+        <button type="button" className="link" onClick=${() => go("itinerary")}>Atur malam di Itinerary</button>
+      </div>
+    </div>`; })}
+    <div><button type="button" onClick=${() => addHotel(c, setFocus)}>+ Hotel</button></div>
+  </section></div>`;
+}
+
+function Others({c, show, toast, focusId, setFocus}) {
+  return html`<div className="panel">
+    <section className="box">
+      <div className="boxhead"><h2>Lain-lain</h2><span className="num">${show(c.cats.other / c.P)} / orang</span></div>
+      <p className="small muted">Visa, eSIM, asuransi, oleh-oleh. Harga per orang.</p>
+      ${c.others.map(o => html`<div key=${o.id} className="item">
+        <input id=${"on"+o.id} aria-label="Nama biaya" placeholder="Nama biaya" value=${o.name || ""} autoFocus=${focusId === o.id} onChange=${e => store.put("others", o.id, {name:e.target.value})} />
+        <${Money} id=${"op"+o.id} label="Biaya per orang" price=${o.price} cur=${o.cur} currency=${c.currency} onPrice=${v => store.put("others", o.id, {price:v})} onCur=${v => store.put("others", o.id, {cur:v})} />
+        <span className="num small muted">${show(c.idr(o.price,o.cur) * c.P)} grup</span>
+        <button type="button" className="x" aria-label=${"Hapus " + (o.name || "biaya")} onClick=${() => del("others", o, toast)}>×</button>
+      </div>`)}
+      <div><button type="button" onClick=${() => addItem("others", {cur:"IDR"}, setFocus)}>+ Biaya lain</button></div>
+    </section>
+    <section className="box">
+      <div className="boxhead"><h2>Dana cadangan</h2><span className="num">${show(c.cats.buffer / c.P)} / orang</span></div>
+      <label className="f" style=${{maxWidth:"200px"}}>Persen dari total biaya (%)
+        <${NumInput} id="buffer" value=${c.s.buffer} onValue=${v => setTrip({buffer: Math.min(v,100)})} />
+      </label>
+    </section>
+  </div>`;
+}
+
+/* ---------- contoh, ekspor ---------- */
+function Patungan({c, state}) {
+  const [memberName, setMemberName] = useState("");
+  const [editingMember, setEditingMember] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [memberId, setMemberId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [period, setPeriod] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [notice, setNotice] = useState("");
+  const members = Object.entries(state.members).sort((left, right) => left[1].ord - right[1].ord);
+  const payments = Object.entries(state.payments).filter(([, payment]) => Object.hasOwn(state.members, payment.memberId)).sort((left, right) => right[1].ord - left[1].ord);
+  const total = sum(payments, ([, payment]) => payment.amount);
+  const perPersonMode = c.s.fundingTarget !== "trip";
+  const perPerson = Math.max(0, Math.round(c.total / c.P));
+  const paidBy = id => sum(payments.filter(([, payment]) => payment.memberId === id), ([, payment]) => payment.amount);
+  /* per orang: tiap peserta menargetkan budget per orang, target grup = budget per orang × jumlah peserta patungan */
+  const target = perPersonMode ? perPerson * Math.max(members.length, 1) : Math.max(0, Math.round(c.total));
+  /* per orang: kelebihan setoran satu peserta tidak menutup kekurangan peserta lain */
+  const counted = perPersonMode ? sum(members, ([id]) => Math.min(paidBy(id), perPerson)) : total;
+  const remaining = Math.max(0, target - counted);
+  const percent = target > 0 ? Math.min(100, Math.floor(counted / target * 100)) : 0;
+  const settled = members.filter(([id]) => perPerson > 0 && paidBy(id) >= perPerson).length;
+  const rupiah = value => money(value, "IDR", c.rate);
+  const focus = id => requestAnimationFrame(() => document.getElementById(id)?.focus());
+  const cancelMember = () => { setEditingMember(null); setMemberName(""); };
+  const cancelPayment = () => { setEditingPayment(null); setMemberId(""); setAmount(""); setPeriod(""); };
+  const saveMember = event => {
+    event.preventDefault();
+    const name = memberName.trim();
+    if (!name) return setNotice("Isi nama peserta terlebih dahulu.");
+    if (editingMember && !Object.hasOwn(state.members, editingMember)) { cancelMember(); return setNotice("Peserta ini sudah dihapus dari rencana bersama."); }
+    const id = editingMember || uid("m");
+    store.put("members", id, editingMember ? {name} : {name, ord:Date.now()}, Boolean(editingMember));
+    if (!memberId) setMemberId(id);
+    cancelMember(); setNotice("");
+  };
+  const savePayment = event => {
+    event.preventDefault();
+    const value = Number(amount);
+    if (!Object.hasOwn(state.members, memberId)) return setNotice("Pilih peserta yang masih ada di daftar.");
+    if (!Number.isSafeInteger(value) || value < 1 || value > 99999999999 || !period.trim()) return setNotice("Isi nominal rupiah dan periode setoran yang valid.");
+    if (editingPayment && !Object.hasOwn(state.payments, editingPayment)) { cancelPayment(); return setNotice("Setoran ini sudah dihapus dari rencana bersama."); }
+    const patch = {memberId, amount:value, period:period.trim()};
+    store.put("payments", editingPayment || uid("p"), editingPayment ? patch : {...patch, ord:Date.now()}, Boolean(editingPayment));
+    cancelPayment(); setNotice("");
+  };
+  const remove = (coll, id) => {
+    if (confirm !== id) return setConfirm(id);
+    store.remove(coll, id);
+    setConfirm(""); setNotice("");
+    if (id === editingMember) cancelMember();
+    if (id === editingPayment || id === memberId) cancelPayment();
+  };
+  return html`<section className="funding" aria-labelledby="funding-title">
+    <div className="funding-intro">
+      <p className="kicker">Keuangan rombongan</p>
+      <h2 id="funding-title">Patungan Anggota</h2>
+      <p className="muted">${perPersonMode
+        ? `Catat tiap setoran. Tiap peserta menargetkan budget per orang di itinerary (total rombongan dibagi ${c.P} orang, termasuk dana cadangan).`
+        : "Catat tiap setoran. Target mengikuti total biaya rombongan di itinerary, termasuk dana cadangan."}</p>
+      <div className="funding-mode">
+        <span className="small muted" id="funding-mode-label">Hitung target</span>
+        <div className="seg" role="group" aria-labelledby="funding-mode-label">
+          <button type="button" aria-pressed=${perPersonMode} onClick=${() => setTrip({fundingTarget:"person"})}>Per orang</button>
+          <button type="button" aria-pressed=${!perPersonMode} onClick=${() => setTrip({fundingTarget:"trip"})}>Per trip</button>
+        </div>
+      </div>
+      <div className="funding-numbers num">
+        <div><span className="muted">Terkumpul</span><strong className="big">${rupiah(total)}</strong></div>
+        ${perPersonMode ? html`
+          <div key="target"><span className="muted">Target per orang</span><strong className="mid">${rupiah(perPerson)}</strong><span className="small muted">${members.length ? `× ${members.length} peserta = ${rupiah(target)}` : "Belum ada peserta"}</span></div>
+          <div key="left"><span className="muted">Peserta lunas</span><strong className="mid">${settled} / ${members.length}</strong><span className="small muted">Kurang ${rupiah(remaining)}</span></div>`
+        : html`
+          <div key="target"><span className="muted">Target per trip</span><strong className="mid">${rupiah(target)}</strong><span className="small muted">${rupiah(perPerson)} per orang</span></div>
+          <div key="left"><span className="muted">Masih kurang</span><strong className="mid">${rupiah(remaining)}</strong></div>`}
+      </div>
+      <progress aria-label="Persentase target patungan" max="100" value=${percent}></progress>
+      <p className="small muted">${target === 0 ? "Belum ada target biaya."
+        : perPersonMode ? (!members.length ? "Tambahkan peserta untuk melihat progres tiap orang." : remaining === 0 ? "Semua peserta sudah lunas." : `${percent}% dari target semua peserta terkumpul.`)
+        : total >= target ? "Target tercapai." : `${percent}% dari target terkumpul.`}${!perPersonMode && target > 0 && total > target ? ` Kelebihan ${rupiah(total - target)}.` : ""}</p>
+    </div>
+    ${perPersonMode && members.length > 0 && members.length !== c.P && html`<div className="note">Peserta patungan (${members.length} orang) berbeda dari jumlah peserta trip (${c.P} orang). Target per orang tetap dihitung dari ${c.P} orang.</div>`}
+    ${notice && html`<div className="note" role="alert">${notice}</div>`}
+    <div className="funding-forms">
+      <form className="box" onSubmit=${saveMember}>
+        <h3>${editingMember ? "Edit peserta" : "Tambah peserta"}</h3>
+        <label className="f">Nama peserta<input id="funding-name" required maxLength="80" value=${memberName} onChange=${event => setMemberName(event.target.value)} /></label>
+        <div className="row-btns"><button type="submit" className="primary">${editingMember ? "Simpan nama" : "Tambah peserta"}</button>${editingMember && html`<button type="button" onClick=${cancelMember}>Batal</button>`}</div>
+      </form>
+      <form className="box" onSubmit=${savePayment}>
+        <h3>${editingPayment ? "Edit setoran" : "Catat setoran"}</h3>
+        ${!members.length && html`<p className="muted">Tambahkan peserta sebelum mencatat setoran.</p>`}
+        <fieldset className="funding-fields" disabled=${!members.length}>
+          <label className="f">Peserta<select id="funding-member" required value=${memberId} onChange=${event => setMemberId(event.target.value)}>
+            <option value="">Pilih peserta</option>${members.map(([id, member]) => html`<option key=${id} value=${id}>${member.name}</option>`)}
+          </select></label>
+          <label className="f">Nominal (Rp)<input required inputMode="numeric" maxLength="11" pattern="[0-9]+" placeholder="500000" value=${amount} onChange=${event => setAmount(event.target.value.replace(/\D/g, "").slice(0, 11))} /></label>
+          <label className="f">Periode setoran<input required maxLength="120" placeholder="Contoh: Januari 2027 atau 1–15 Januari 2027" value=${period} onChange=${event => setPeriod(event.target.value)} /></label>
+        </fieldset>
+        <div className="row-btns"><button type="submit" className="primary" disabled=${!members.length}>${editingPayment ? "Simpan perubahan" : "Simpan setoran"}</button>${editingPayment && html`<button type="button" onClick=${cancelPayment}>Batal</button>`}</div>
+      </form>
+    </div>
+    <div className="box ledger">
+      <div className="boxhead"><h3>Riwayat setoran</h3><span className="small muted">${members.length} peserta · ${payments.length} setoran</span></div>
+      ${!members.length && html`<p className="empty-ledger muted">Belum ada peserta. Mulai dengan menambahkan nama, lalu catat setoran pertamanya.</p>`}
+      ${members.map(([id, member]) => {
+        const entries = payments.filter(([, payment]) => payment.memberId === id);
+        const paid = paidBy(id), short = Math.max(0, perPerson - paid);
+        return html`<article key=${id} className="funding-member">
+          <div className="funding-member-head">
+            <div><h4>${member.name}</h4><strong className="num">${rupiah(paid)}</strong>${perPersonMode && perPerson > 0 && html`<span className="small muted num"> dari ${rupiah(perPerson)}</span>`}
+              ${perPersonMode && perPerson > 0 && html`<div className="funding-progress">
+                <progress aria-label=${"Setoran " + member.name + " terhadap target per orang"} max="100" value=${Math.min(100, Math.round(paid / perPerson * 100))}></progress>
+                <span className=${"small num " + (short ? "muted" : "funding-done")}>${short ? `Kurang ${rupiah(short)}` : paid > perPerson ? `Lunas · lebih ${rupiah(paid - perPerson)}` : "Lunas"}</span>
+              </div>`}
+            </div>
+            <div className="row-btns">
+              <button type="button" onClick=${() => { setEditingMember(id); setMemberName(member.name); focus("funding-name"); }}>Edit nama</button>
+              <button type="button" onClick=${() => remove("members", id)}>${confirm === id ? "Hapus peserta beserta setorannya" : "Hapus peserta"}</button>
+              ${confirm === id && html`<button type="button" onClick=${() => setConfirm("")}>Batal</button>`}
+            </div>
+          </div>
+          ${!entries.length && html`<p className="small muted">Belum ada setoran.</p>`}
+          ${entries.map(([key, payment]) => html`<div className="funding-entry" key=${key}>
+            <div><strong className="num">${rupiah(payment.amount)}</strong><div className="small muted">${payment.period}</div></div>
+            <div className="row-btns">
+              <button type="button" onClick=${() => { setEditingPayment(key); setMemberId(id); setAmount(String(payment.amount)); setPeriod(payment.period); focus("funding-member"); }}>Edit setoran</button>
+              <button type="button" onClick=${() => remove("payments", key)}>${confirm === key ? "Ya, hapus setoran" : "Hapus setoran"}</button>
+              ${confirm === key && html`<button type="button" onClick=${() => setConfirm("")}>Batal</button>`}
+            </div>
+          </div>`)}
+        </article>`;
+      })}
+    </div>
+  </section>`;
+}
+
+function loadSample() {
+  const s = sampleData();
+  LISTS.forEach(coll => Object.entries(s[coll]).forEach(([id,v]) => store.put(coll, id, v)));
+  store.put("trip", "settings", s.trip.settings);
+}
+function clearAll() {
+  const st = store.get().state;
+  LISTS.forEach(coll => Object.keys(st[coll]).forEach(id => store.remove(coll, id)));
+  setTrip({isSample:false, startDate:""});
+}
+
+function summaryText(c) {
+  const rp = v => money(v, "IDR", c.rate);
+  return [
+    `*${c.s.name}*`, `${c.D} hari ${c.D-1} malam · ${c.P} orang · ${rateText(c)}`, "",
+    `Budget per orang: *${rp(c.total/c.P)}*`, `Total rombongan: ${rp(c.total)}`, "",
+    ...CATS.map(([k,label]) => `- ${label}: ${rp(c.cats[k]/c.P)}`), "", "Itinerary:",
+    ...c.days.map(d => `Hari ${d.n}${d.date ? ` (${d.date})` : ""}: ${[d.doc.place || (d.hotel && d.hotel.city), d.doc.note].filter(Boolean).join(" · ") || "-"}`)
+  ].join("\n");
+}
+function csvText(c) {
+  const cell = v => { let t = String(v ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[";\n\r]/.test(t) ? `"${t.replace(/"/g,'""')}"` : t; };
+  const r = v => Math.round(v);
+  const rows = [
+    [c.s.name], ["Destinasi", c.s.destination], ["Peserta", c.P], ["Lama (hari)", c.D], ["Mata uang", c.currency], ["Kurs 1 " + c.currency + " (Rp)", nf.format(c.rate)], [],
+    ["Semua angka di bawah: total rombongan dalam Rupiah"],
+    ["Hari","Tanggal","Kota","Agenda","Hotel","Activity & tiket","Tiket pesawat","Transport kota","Makan","Activity","Hotel (Rp)","Total hari"],
+    ...c.days.map(d => [d.n, d.date, d.doc.place || d.hotel?.city, d.doc.note, d.hotel?.name, [...byTime(d.acts), ...d.rds].map(x => x.name ? timedName(x) : "").filter(Boolean).join(", "), r(d.cost.flight), r(d.cost.city), r(d.cost.food), r(d.cost.activity), r(d.cost.hotel), r(d.total)]),
+    [], ["Kategori","Total grup (Rp)","Per orang (Rp)"],
+    ...CATS.map(([k,label]) => [label, r(c.cats[k]), r(c.cats[k]/c.P)]),
+    ["TOTAL", r(c.total), r(c.total/c.P)]
+  ];
+  return "﻿" + rows.map(row => row.map(cell).join(";")).join("\r\n");
+}
+
+/* ---------- simpan, kode bagikan, impor ---------- */
+const FILE_APP = "budget-trip-jepang";
+const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
+const unb64 = t => {
+  t = t.replace(/-/g, "+").replace(/_/g, "/");
+  while (t.length % 4) t += "=";
+  return Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
+};
+async function inflate(bytes) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const parts = []; let size = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > 3e6) { reader.cancel(); throw new Error("too big"); }
+    parts.push(value);
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+/* hanya field yang dikenal yang diterima, semua nilai dibersihkan */
+function cleanState(raw) {
+  const src = raw && typeof raw === "object" && raw.state && typeof raw.state === "object" ? raw.state : raw;
+  const set = src && src.trip && src.trip.settings;
+  if (!set || typeof set !== "object") return null;
+  const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+  const amt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e11) : 0; };
+  const opt = v => v === null || v === undefined || v === "" ? null : amt(v);
+  const cur = v => v === "IDR" ? "IDR" : "LOCAL";
+  const dayOf = v => { const d = Math.round(Number(v)); return d >= 1 && d <= MAXDAYS ? d : 0; };
+  const out = emptyState(), counts = {};
+  const currency = currencyCode(set.currency);
+  out.trip.settings = {
+    name: str(set.name, 80).trim() || DEFAULTS.name, destination: str(set.destination, 80).trim(), currency, days: clamp(set.days, 1, MAXDAYS),
+    startDate: /^\d{4}-\d{2}-\d{2}$/.test(set.startDate) ? set.startDate : "",
+    pax: clamp(set.pax, 1, 200), rate: currency === "IDR" ? 1 : amt(set.rate) || (currency === "JPY" ? DEFAULTS.rate : 1), food: amt(set.food), transport: amt(set.transport),
+    buffer: Math.min(amt(set.buffer), 100), isSample: false, fundingTarget: set.fundingTarget === "trip" ? "trip" : "person"
+  };
+  const pick = (coll, fn) => {
+    const map = {}, from = src[coll] && typeof src[coll] === "object" ? src[coll] : {};
+    Object.entries(from).forEach(([id, v], i) => {
+      if (!v || typeof v !== "object" || Object.hasOwn(Object.prototype, id)) return;
+      const key = ID_OK.test(id) ? id : coll[0] + "x" + i;
+      const fields = fn(v);
+      if (fields) map[key] = {ord: Number.isSafeInteger(v.ord) && v.ord >= 0 ? v.ord : i + 1, ...fields};
+    });
+    out[coll] = map; counts[coll] = Object.keys(map).length;
+    return map;
+  };
+  pick("flights", v => ({name: str(v.name, 120), leg: ["berangkat","pulang","pp"].includes(v.leg) ? v.leg : "pp", price: amt(v.price), cur: cur(v.cur)}));
+  const hotels = pick("hotels", v => ({city: str(v.city, 60), name: str(v.name, 120), price: amt(v.price), cur: cur(v.cur), rooms: amt(v.rooms) >= 1 ? Math.min(Math.round(amt(v.rooms)), 100) : null}));
+  const trip = v => ({name: str(v.name, 120), price: amt(v.price), cur: cur(v.cur), day: dayOf(v.day)});
+  pick("activities", v => ({...trip(v), time: str(v.time, 40)}));
+  pick("rides", trip);
+  pick("others", v => ({name: str(v.name, 120), price: amt(v.price), cur: cur(v.cur)}));
+  const hasFunding = Object.hasOwn(src, "members") && Object.hasOwn(src, "payments");
+  const members = pick("members", v => str(v.name, 80).trim() ? {name:str(v.name, 80).trim()} : null);
+  pick("payments", v => {
+    const memberId = str(v.memberId, 40), period = str(v.period, 120).trim(), amount = Math.min(Math.round(amt(v.amount)), 99999999999);
+    return Object.hasOwn(members, memberId) && period && amount ? {memberId, period, amount} : null;
+  });
+  const days = {};
+  Object.entries(src.days && typeof src.days === "object" ? src.days : {}).forEach(([id, v]) => {
+    const m = /^d(\d{1,2})$/.exec(id);
+    if (!m || !v || typeof v !== "object" || +m[1] < 1 || +m[1] > MAXDAYS) return;
+    const known = typeof v.hotelId === "string" && Object.prototype.hasOwnProperty.call(hotels, v.hotelId);
+    days[id] = {place: str(v.place, 80), note: str(v.note, 200), hotelId: v.hotelId === "none" || known ? v.hotelId : "auto", food: opt(v.food), transport: opt(v.transport)};
+  });
+  out.days = days; counts.days = Object.keys(days).length;
+  return {data: out, counts, hasFunding};
+}
+
+/* teks bisa berupa isi file .json, data mentah, atau pesan WhatsApp yang memuat kode */
+async function readInput(text) {
+  const t = String(text || "").trim();
+  if (!t) return null;
+  if (t.length > 3e6) throw new Error("too big");
+  let obj;
+  if (t[0] === "{") obj = JSON.parse(t);
+  else {
+    const m = /BTJ([01])\.([\s\S]*)/.exec(t);
+    if (!m) throw new Error("no code");
+    const bytes = unb64(m[2].split("~")[0].replace(/\s+/g, ""));
+    obj = JSON.parse(new TextDecoder().decode(m[1] === "1" ? await inflate(bytes) : bytes));
+  }
+  return cleanState(obj);
+}
+
+async function copyAsync(make) {
+  const p = Promise.resolve().then(make);
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({"text/plain": p.then(t => new Blob([t], {type: "text/plain"}))})]);
+      return {ok: true};
+    }
+  } catch (e) {}
+  let t = "";
+  try { t = await p; } catch (e) { return {ok: false, text: ""}; }
+  try { await navigator.clipboard.writeText(t); return {ok: true}; } catch (e) { return {ok: false, text: t}; }
+}
+
+const safeDecode = t => { try { return decodeURIComponent(t); } catch (e) { return t; } };
+const slugOf = n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "perjalanan";
+
+/* file laporan yang berdiri sendiri; dialog cetak muncul saat dibuka */
+function reportDoc(name) {
+  const el = document.getElementById("report"), css = document.getElementById("report-css");
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[ch]));
+  const extra = 'body{margin:0;background:#eef1f6;padding:16px}.bar{max-width:860px;margin:0 auto 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font:13px system-ui,sans-serif;color:#14213a}'
+    + '.bar button{font:inherit;font-weight:600;padding:8px 14px;border-radius:6px;border:1px solid #1c4b91;background:#1c4b91;color:#fff;cursor:pointer}@media print{body{background:#fff;padding:0}.bar{display:none}}';
+  return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + "<title>" + esc(name) + " - budget dan itinerary</title><style>" + css.textContent + extra + "</style></head><body>"
+    + '<div class="bar"><button type="button" onclick="window.print()">Cetak / simpan PDF</button><span>Di jendela cetak, pilih Simpan sebagai PDF.</span></div>'
+    + el.outerHTML + "<script>addEventListener('load',function(){setTimeout(function(){print()},500)})<\/script></body></html>";
+}
+
+function TripPicker({name, destination, changeTrip, deleteTrip, disabled}) {
+  const [plans, setPlans] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [listError, setListError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [draft, setDraft] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const isMain = activeTripId === originalTripId;
+
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/trips", {signal:AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error("list unavailable");
+        const {plans} = await response.json();
+        if (live) { setPlans(plans); setLoaded(true); setListError(""); }
+      } catch { if (live) setListError("Daftar perjalanan belum bisa dimuat."); }
+    };
+    load();
+    const interval = setInterval(() => { if (!document.hidden) load(); }, 15000);
+    return () => { live = false; clearInterval(interval); };
+  }, [reload]);
+
+  const current = {id:activeTripId, name, destination};
+  const entries = [...plans.filter(plan => plan.id !== activeTripId), current].sort((left, right) => {
+    if (left.id === originalTripId) return -1;
+    if (right.id === originalTripId) return 1;
+    return (left.name || "").localeCompare(right.name || "", "id");
+  });
+  const patch = values => setDraft(previous => ({...previous, ...values}));
+  const switchTrip = async resolve => {
+    setFormError("");
+    try { await changeTrip(resolve); }
+    catch (error) { setFormError(error.message); }
+  };
+  const create = event => {
+    event.preventDefault();
+    const fields = {...draft, name:draft.name.trim(), destination:draft.destination.trim(), rate:Number(draft.rate.replace(",", "."))};
+    if (!fields.name) return setFormError("Isi nama perjalanan terlebih dahulu.");
+    if (!/^[A-Z]{3}$/.test(fields.currency) || (fields.currency !== "IDR" && !(fields.rate > 0 && fields.rate <= 1e11))) return setFormError("Isi kode mata uang tiga huruf dan kurs yang lebih dari nol.");
+    switchTrip(async () => {
+      let response;
+      try { response = await fetch("/api/trips", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(fields), signal:AbortSignal.timeout(15000)}); }
+      catch { throw new Error("Belum bisa membuat perjalanan. Periksa koneksi lalu coba lagi."); }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Perjalanan belum bisa dibuat.");
+      return result.id;
+    });
+  };
+  const toggle = () => {
+    setFormError("");
+    setDraft(draft ? null : {id:crypto.randomUUID(), name:"", destination:"", currency:"IDR", rate:""});
+    if (!draft) requestAnimationFrame(() => document.getElementById("new-trip-name")?.focus());
+  };
+
+  return html`<section className="trip-shelf" aria-label="Daftar perjalanan">
+    <div className="trip-shelf-head">
+      <div><p className="kicker">Rencana bersama</p><h2>Perjalanan</h2><p className="small muted">${loaded ? `${entries.length} perjalanan tersimpan` : listError ? "Daftar belum tersedia" : "Memuat daftar…"}</p></div>
+      <label className="f">Perjalanan aktif
+        <select value=${activeTripId} disabled=${disabled || !loaded} onChange=${event => { const id = event.target.value; switchTrip(() => id); }}>
+          ${entries.map(plan => html`<option key=${plan.id} value=${plan.id}>${plan.name || "Perjalanan tanpa nama"}${plan.destination ? ` · ${plan.destination}` : ""}</option>`)}
+        </select>
+      </label>
+      <div className="row-btns">
+        <button type="button" className="primary" disabled=${disabled} aria-expanded=${Boolean(draft)} onClick=${toggle}>${draft ? "Batal" : "+ Perjalanan baru"}</button>
+        <button type="button" className="danger" disabled=${disabled} aria-expanded=${confirmDelete} onClick=${() => { setFormError(""); setConfirmDelete(value => !value); }}>Hapus perjalanan</button>
+      </div>
+    </div>
+    ${confirmDelete && isMain && html`<div className="note" role="alert"><span>Perjalanan utama selalu tersedia dan tidak bisa dihapus. Pilih perjalanan lain di “Perjalanan aktif” untuk menghapusnya.</span><button type="button" onClick=${() => setConfirmDelete(false)}>Tutup</button></div>`}
+    ${confirmDelete && !isMain && html`<div className="danger-zone" role="alertdialog" aria-labelledby="delete-trip-title">
+      <div><h3 id="delete-trip-title">Hapus “${name || "Perjalanan tanpa nama"}”?</h3>
+        <p className="small">Itinerary, biaya, dan catatan patungan perjalanan ini terhapus untuk semua anggota dan tidak bisa dikembalikan. Perjalanan lain tidak berubah.</p></div>
+      <div className="row-btns">
+        <button type="button" className="danger solid" disabled=${disabled} onClick=${async () => { setFormError(""); try { await deleteTrip(); } catch (error) { setFormError(error.message); } }}>${disabled ? "Menghapus…" : "Ya, hapus permanen"}</button>
+        <button type="button" disabled=${disabled} onClick=${() => setConfirmDelete(false)}>Batal</button>
+      </div>
+    </div>`}
+    ${listError && html`<div className="note" role="alert"><span>${listError}</span><button type="button" onClick=${() => setReload(value => value + 1)}>Coba lagi</button></div>`}
+    ${formError && html`<div className="note" role="alert">${formError}</div>`}
+    ${draft && html`<form className="trip-form" onSubmit=${create}>
+      <div><h3>Tambah perjalanan</h3><p className="small muted">Itinerary, biaya, dan patungan mulai kosong. Perjalanan lain tetap tersimpan.</p></div>
+      <fieldset className="trip-form-fields" disabled=${disabled}>
+        <label className="f">Nama perjalanan<input id="new-trip-name" required maxLength="80" placeholder="Contoh: Akhir pekan di Penang" value=${draft.name} onChange=${event => patch({name:event.target.value})} /></label>
+        <label className="f">Destinasi (opsional)<input maxLength="80" placeholder="Contoh: Malaysia" value=${draft.destination} onChange=${event => patch({destination:event.target.value})} /></label>
+        <label className="f">Mata uang anggaran<input required maxLength="3" pattern="[A-Z]{3}" list="trip-currencies" value=${draft.currency} onChange=${event => patch({currency:event.target.value.toUpperCase().replace(/[^A-Z]/g, "")})} /></label>
+        <datalist id="trip-currencies"><option value="IDR">Rupiah</option><option value="JPY">Yen</option><option value="MYR">Ringgit</option><option value="SGD">Dolar Singapura</option><option value="THB">Baht</option><option value="USD">Dolar AS</option><option value="EUR">Euro</option></datalist>
+        ${draft.currency && draft.currency !== "IDR" && html`<label className="f">Kurs 1 ${draft.currency} dalam rupiah<input required inputMode="decimal" maxLength="16" placeholder="Isi kurs sendiri" value=${draft.rate} onChange=${event => patch({rate:event.target.value})} /></label>`}
+      </fieldset>
+      <div><button type="submit" className="primary" disabled=${disabled}>${disabled ? "Menyimpan…" : "Buat dan buka perjalanan"}</button></div>
+    </form>`}
+  </section>`;
+}
+
+function PasswordPanel({onClose, toast}) {
+  const [fields, setFields] = useState({current:"", next:"", repeat:""});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => { requestAnimationFrame(() => document.getElementById("password-current")?.focus()); }, []);
+  const patch = values => { setError(""); setFields(previous => ({...previous, ...values})); };
+  const submit = async event => {
+    event.preventDefault();
+    if (fields.next.length < 8) return setError("Kata sandi baru minimal 8 karakter.");
+    if (fields.next.trim() !== fields.next) return setError("Kata sandi baru tidak boleh diawali atau diakhiri spasi.");
+    if (fields.next !== fields.repeat) return setError("Ulangi kata sandi baru dengan isi yang sama.");
+    if (fields.next === fields.current) return setError("Kata sandi baru harus berbeda dari kata sandi lama.");
+    setBusy(true);
+    try {
+      let response;
+      try { response = await fetch("/api/password", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({current:fields.current, next:fields.next}), signal:AbortSignal.timeout(15000)}); }
+      catch { throw new Error("Belum bisa mengubah kata sandi. Periksa koneksi lalu coba lagi."); }
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(response.status === 429 ? "Terlalu banyak percobaan. Tunggu satu menit lalu coba lagi." : result.error || "Kata sandi belum bisa diubah.");
+      }
+      setFields({current:"", next:"", repeat:""});
+      toast({msg:"Kata sandi grup diubah. Bagikan kata sandi baru ke anggota rombongan."});
+      onClose();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  const type = visible ? "text" : "password";
+  return html`<section className="box sharepanel" aria-labelledby="password-title">
+    <div className="boxhead"><h2 id="password-title">Ubah kata sandi grup</h2><button type="button" onClick=${onClose}>Tutup</button></div>
+    <p className="small muted">Kata sandi ini dipakai semua anggota untuk masuk. Setelah diubah, perangkat lain otomatis keluar dan perlu masuk lagi dengan kata sandi baru. Perangkat ini tetap masuk.</p>
+    <form className="password-form" onSubmit=${submit}>
+      <fieldset className="password-fields" disabled=${busy}>
+        <label className="f">Kata sandi lama<input id="password-current" type=${type} required autoComplete="current-password" maxLength="200" value=${fields.current} onChange=${e => patch({current:e.target.value})} /></label>
+        <label className="f">Kata sandi baru<input type=${type} required minLength="8" maxLength="200" autoComplete="new-password" value=${fields.next} onChange=${e => patch({next:e.target.value})} /></label>
+        <label className="f">Ulangi kata sandi baru<input type=${type} required minLength="8" maxLength="200" autoComplete="new-password" value=${fields.repeat} onChange=${e => patch({repeat:e.target.value})} /></label>
+      </fieldset>
+      <label className="small check"><input type="checkbox" checked=${visible} onChange=${e => setVisible(e.target.checked)} /> Tampilkan kata sandi</label>
+      ${error && html`<p className="bad small" role="alert">${error}</p>`}
+      <div className="row-btns"><button type="submit" className="primary" disabled=${busy}>${busy ? "Menyimpan…" : "Simpan kata sandi baru"}</button><span className="small muted">Minimal 8 karakter.</span></div>
+    </form>
+  </section>`;
+}
+
+function SharePanel({c, meta, canFile, state, onClose, toast, saveFile, copyOut}) {
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [bad, setBad] = useState(false);
+  const [oldData] = useState(() => { try { return localStorage.getItem("budget-trip-jepang-v1") || ""; } catch { return ""; } });
+  useEffect(() => {
+    let live = true;
+    if (!text.trim()) { setPreview(null); return; }
+    readInput(text).then(clean => { if (live) { setPreview(clean ? {clean, source:text} : null); setBad(!clean); } }, () => { if (live) { setPreview(null); setBad(true); } });
+    return () => { live = false; };
+  }, [text]);
+  const validPreview = preview?.source === text ? preview : null;
+  const slug = slugOf(c.s.name);
+  const filename = `budget-trip-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
+  const pickFile = async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 3e6) return setBad(true);
+    try { setBad(false); setText(await f.text()); } catch (err) { setBad(true); }
+  };
+  const apply = () => {
+    if (!validPreview) return;
+    const prev = state;
+    const preserveFunding = !validPreview.clean.hasFunding;
+    store.replaceAll(validPreview.clean.data, preserveFunding);
+    setText(""); setPreview(null);
+    toast({msg: "Isi impor diterapkan ke rencana bersama.", label: "Urungkan", run: () => store.replaceAll(prev, preserveFunding)});
+  };
+  const pc = validPreview && compute(validPreview.clean.data), n = validPreview && validPreview.clean.counts;
+  return html`<section className="box sharepanel" aria-label="Simpan dan bagikan">
+    <div className="boxhead"><h2>Simpan dan bagikan</h2><button type="button" onClick=${onClose}>Tutup</button></div>
+    <div className="sharegrid">
+      <div className="col">
+        <h3>Simpan</h3>
+        <p>Perubahan tersimpan otomatis secara online. Teman yang membuka rencana ini melihat pembaruan dalam beberapa detik.</p>
+        <div><button type="button" disabled=${!meta.saving} onClick=${store.save}>Simpan online sekarang</button></div>
+        ${canFile && html`<div><button type="button" onClick=${() => saveFile(filename, JSON.stringify({app: FILE_APP, v: 1, saved: new Date().toISOString(), state}, null, 1))}>Simpan ke file (.json)</button></div>`}
+        <p className="small muted">File .json bisa dibuka lagi lewat Impor, di perangkat mana pun.</p>
+      </div>
+      <div className="col">
+        <h3>Kirim ke teman</h3>
+        <p>Tautan ini membuka perjalanan yang sedang aktif. Teman cukup masuk dengan kata sandi grup, tanpa akun.</p>
+        <div><button type="button" className="primary" onClick=${() => copyOut(() => location.origin + tripPath(activeTripId), "Tautan disalin. Tempel ke WhatsApp atau email.")}>Salin tautan</button></div>
+        <p className="small muted">Tautan tidak memuat data trip atau kata sandi. Bagikan kata sandi hanya ke anggota rombongan.</p>
+      </div>
+      <fieldset className="col">
+        <h3>Impor</h3>
+        <label className="f">Tempel kode atau pesan dari teman
+          <textarea id="import-text" className="paste" value=${text} placeholder="BTJ1.…" onChange=${e => { setBad(false); setText(e.target.value); }}></textarea>
+        </label>
+        <label className="f">Atau pilih file .json
+          <input id="import-file" type="file" accept=".json,application/json,text/plain" onChange=${pickFile} />
+        </label>
+        ${oldData && html`<div><button type="button" onClick=${() => { setBad(false); setText(oldData); }}>Tinjau isian lama dari browser ini</button></div>`}
+        ${bad && html`<p className="bad small" role="alert">Kode atau file ini tidak bisa dibaca. Salin kodenya utuh sampai akhir, atau pilih file .json hasil Simpan ke file.</p>`}
+        ${validPreview && html`<div className="preview">
+          <div><b>${validPreview.clean.data.trip.settings.name}</b>
+            <div className="small muted num">${pc.D} hari · ${pc.P} orang · ${n.hotels} hotel · ${n.activities} activity · estimasi ${money(pc.total / pc.P, "IDR", pc.rate)} per orang</div></div>
+          <p className="small">Impor mengganti itinerary dan biaya perjalanan aktif untuk semua teman; perjalanan lain tidak berubah. ${validPreview.clean.hasFunding ? `Catatan patungan perjalanan ini juga diganti (${n.members} peserta, ${n.payments} setoran).` : "Catatan patungan tetap dipertahankan."}</p>
+          <div className="row-btns">
+            <button type="button" className="primary" onClick=${apply}>Ganti rencana sekarang</button>
+            <button type="button" onClick=${() => { setText(""); setPreview(null); }}>Batal</button>
+          </div>
+        </div>`}
+      </fieldset>
+    </div>
+  </section>`;
+}
+
+/* ---------- laporan: tampilan cetak/PDF dan halaman untuk teman ---------- */
+function Report({c, show, on}) {
+  const P = c.P, s = c.s;
+  const start = s.startDate ? new Date(s.startDate + "T00:00:00") : null;
+  const startTxt = start && !isNaN(start) ? start.toLocaleDateString("id-ID", {day:"numeric", month:"long", year:"numeric"}) : "";
+  const today = new Date().toLocaleDateString("id-ID", {day:"numeric", month:"long", year:"numeric"});
+  const line = (key, label, x) => html`<li key=${key} className="rp-price"><span>${x.time ? html`<b className="rp-time">${x.time}</b>` : null}${x.time ? " " : ""}${label}${x.name || "(tanpa nama)"}</span><span>${show(c.idr(x.price, x.cur))} / orang</span></li>`;
+  const loose = [...c.looseActs, ...c.looseRides].map(x => x.name || "(tanpa nama)");
+  return html`<article id="report" className=${"report" + (on ? " on" : "")}>
+    <p className="rp-kicker">Budgeting Travel With Kevin</p>
+    <h2 className="rp-title">${s.name}</h2>
+    <p>${c.D} hari ${c.D - 1} malam · ${P} orang${startTxt ? " · berangkat " + startTxt : ""} · ${rateText(c)}</p>
+    <div className="rp-sum">
+      <div><span>Budget per orang</span><strong>${show(c.total / P)}</strong></div>
+      <div><span>Total rombongan, ${P} orang</span><strong>${show(c.total)}</strong></div>
+    </div>
+    <div className="rp-scroll"><table>
+      <thead><tr><th>Kategori</th><th className="r">Per orang</th><th className="r">Total rombongan</th></tr></thead>
+      <tbody>${CATS.map(([k, label]) => html`<tr key=${k}><td>${label}${k === "buffer" ? ` (${nf.format(num(s.buffer))}%)` : ""}</td><td className="r">${show(c.cats[k] / P)}</td><td className="r">${show(c.cats[k])}</td></tr>`)}</tbody>
+      <tfoot><tr><td>Total</td><td className="r">${show(c.total / P)}</td><td className="r">${show(c.total)}</td></tr></tfoot>
+    </table></div>
+    <h3 className="rp-h2">Itinerary</h3>
+    ${c.days.map(d => { const city = d.doc.place || (d.hotel && d.hotel.city); return html`<section className="rp-day" key=${d.n}>
+      <div className="rp-dayhead"><h3>Hari ${d.n}${d.date ? " · " + d.date : ""}</h3>${city ? html`<span className="rp-city">${city}</span>` : null}<b>${show(d.total / P)} / orang</b></div>
+      ${d.doc.note ? html`<p>${d.doc.note}</p>` : null}
+      <ul>
+        ${d.fl.map(f => line("f" + f.id, "Pesawat: ", f))}
+        ${d.rds.map(r => line("r" + r.id, "Transport: ", r))}
+        ${byTime(d.acts).map(a => line("a" + a.id, "Activity: ", a))}
+        <li className="rp-meta"><span>Makan ${show(d.foodY * c.rate)} · transport kota ${show(d.transY * c.rate)}, per orang</span></li>
+        ${d.hotel ? html`<li className="rp-meta"><span>Menginap: ${d.hotel.city ? d.hotel.city + " · " : ""}${d.hotel.name || "hotel"}</span></li>` : null}
+      </ul>
+    </section>`; })}
+    ${c.hotels.length > 0 && html`<div><h3 className="rp-h2">Hotel</h3><div className="rp-scroll"><table>
+      <thead><tr><th>Kota</th><th>Hotel</th><th>Malam</th><th className="r">Per kamar / malam</th><th className="r">Total rombongan</th></tr></thead>
+      <tbody>${c.hotels.map(h => { const ns = c.nights[h.id] || []; return html`<tr key=${h.id}>
+        <td>${h.city || "-"}</td><td>${h.name || "-"}</td>
+        <td>${ns.length ? `${ns.length} malam (hari ${hari(ns)}) × ${c.roomsOf(h)} kamar` : "belum dipakai"}</td>
+        <td className="r">${show(c.idr(h.price, h.cur))}</td>
+        <td className="r">${ns.length ? show(c.idr(h.price, h.cur) * c.roomsOf(h) * ns.length) : "-"}</td></tr>`; })}</tbody></table></div></div>`}
+    ${c.others.length > 0 && html`<div><h3 className="rp-h2">Biaya lain</h3><div className="rp-scroll"><table>
+      <thead><tr><th>Biaya</th><th className="r">Per orang</th><th className="r">Total rombongan</th></tr></thead>
+      <tbody>${c.others.map(o => html`<tr key=${o.id}><td>${o.name || "(tanpa nama)"}</td><td className="r">${show(c.idr(o.price, o.cur))}</td><td className="r">${show(c.idr(o.price, o.cur) * P)}</td></tr>`)}</tbody></table></div></div>`}
+    ${loose.length > 0 && html`<p className="rp-note">Belum dijadwalkan dan belum dihitung: ${loose.join(", ")}.</p>`}
+    <p className="rp-note">Semua harga adalah estimasi per orang, kecuali hotel yang dihitung per kamar. Disusun ${today}.</p>
+  </article>`;
+}
+
+/* ---------- halaman ---------- */
+const TABS = [["itinerary","Itinerary"],["transport","Transport"],["makan","Makan"],["activity","Activity"],["hotel","Hotel"],["lain","Lain-lain"],["patungan","Patungan Anggota"]];
+const PANELS = {itinerary:Itinerary, transport:Transport, makan:Food, activity:Activities, hotel:Hotels, lain:Others, patungan:Patungan};
+const pref = (k, d) => { try { return localStorage.getItem("btj-"+k) || d; } catch (e) { return d; } };
+const keep = (k, v) => { try { localStorage.setItem("btj-"+k, v); } catch (e) {} };
+
+function App() {
+  const {state, meta} = useSyncExternalStore(store.subscribe, store.get);
+  const [tab, setTab] = useState("itinerary");
+  const [view, setView] = useState("detail");
+  const [cur, setCur] = useState(() => pref("cur", "IDR"));
+  const [focusId, setFocus] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [downloads, setDownloads] = useState(null);
+  const [copyText, setCopyText] = useState("");
+  const [sure, setSure] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  useEffect(() => { if (window.claude?.use) window.claude.use("downloads").then(setDownloads).catch(() => {}); }, []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.run ? 10000 : 6000); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { /* nama file PDF dari dialog cetak mengikuti nama trip */
+    const base = document.title;
+    const before = () => { const st = store.get().state.trip.settings; document.title = ((st && st.name) || "Rencana trip") + " - budget dan itinerary"; };
+    const after = () => { document.title = base; };
+    window.addEventListener("beforeprint", before); window.addEventListener("afterprint", after);
+    return () => { window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); };
+  }, []);
+
+  if (meta.mode === "loading") return html`<div className="wrap">
+    <h1>Budgeting Travel With Kevin</h1>
+    <p className="muted">Memuat data trip: transport, makan, activity, hotel, dan itinerary…</p>
+    ${meta.error && html`<div className="note" role="alert"><span>${meta.error}</span><button type="button" onClick=${store.save}>Coba lagi</button></div>`}
+  </div>`;
+  if (meta.mode === "missing") return html`<div className="wrap"><h1>Perjalanan tidak ditemukan</h1>
+    <div className="note"><span>Perjalanan ini sudah dihapus atau tautannya tidak cocok dengan perjalanan yang tersimpan.</span><a href="/">Kembali ke daftar perjalanan</a></div>
+  </div>`;
+
+  const c = compute(state);
+  const ro = leaving;
+  const displayCur = c.currency === "IDR" || cur === "IDR" ? "IDR" : "LOCAL";
+  const show = v => money(v, displayCur, c.rate, c.currency);
+  const other = v => money(v, displayCur === "IDR" ? "LOCAL" : "IDR", c.rate, c.currency);
+  const go = t => { setTab(t); setFocus(null); };
+  const Panel = PANELS[tab];
+  const status = meta.error && meta.saving ? "Belum tersimpan online" : meta.saving ? "Menyimpan online…" : meta.error ? "Sinkronisasi tertunda" : "Tersimpan online";
+  const toastEl = toast && html`<div className="toast" role="status"><span>${toast.msg}</span>
+      ${toast.run && html`<button type="button" onClick=${() => { toast.run(); setToast(null); }}>${toast.label}</button>`}</div>`;
+
+  const canFile = !!downloads || !window.claude;
+  const copyOut = async (make, okMsg) => {
+    const r = await copyAsync(make);
+    if (r.ok) setToast({msg: okMsg});
+    else if (r.text) setCopyText(r.text);
+    else setToast({msg: "Teks belum bisa disiapkan. Coba lagi."});
+  };
+  const saveFile = async (filename, data, okMsg) => {
+    if (downloads) {
+      try { const r = await downloads.save({filename, data}); if (r.status === "saved") setToast({msg: okMsg || "File disimpan."}); }
+      catch (e) {
+        const code = e && e.code;
+        if (code !== "declined") setToast({msg: "File belum bisa disimpan. Coba lagi dari versi website."});
+      }
+    } else if (!window.claude) {
+      const url = URL.createObjectURL(new Blob([data], {type: filename.endsWith(".csv") ? "text/csv;charset=utf-8" : filename.endsWith(".html") ? "text/html;charset=utf-8" : "application/json"}));
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setToast({msg: "File diunduh ke folder Download."});
+    }
+  };
+
+  /* di tampilan claude.ai jendela cetak diblokir, jadi di sana laporan diunduh sebagai file yang langsung membuka dialog cetak */
+  const printReport = () => {
+    if (!window.claude) return window.print();
+    if (!downloads) return setToast({msg: "Cetak belum tersedia di tampilan ini. Buka versi website, atau pakai Unduh CSV."});
+    return saveFile(`laporan-${slugOf(c.s.name)}.html`, reportDoc(c.s.name), "Laporan disimpan. Buka file itu: dialog cetak muncul, lalu pilih Simpan sebagai PDF.");
+  };
+  const logout = async () => {
+    setLeaving(true);
+    try {
+      if (store.get().meta.saving && !await store.save()) {
+        setToast({msg:"Simpan perubahan yang tertunda sebelum keluar."});
+        return;
+      }
+      const response = await fetch("/api/logout", {method:"POST"});
+      if (!response.ok) throw new Error("logout failed");
+      location.replace("/");
+    } catch { setToast({msg:"Belum bisa keluar. Periksa koneksi dan coba lagi."}); }
+    finally { setLeaving(false); }
+  };
+  const deleteTrip = async () => {
+    setLeaving(true);
+    try {
+      let response;
+      try { response = await fetch("/api/trip?id=" + encodeURIComponent(activeTripId), {method:"DELETE", signal:AbortSignal.timeout(15000)}); }
+      catch { throw new Error("Belum bisa menghapus perjalanan. Periksa koneksi lalu coba lagi."); }
+      if (response.status === 401) { location.reload(); return; }
+      if (!response.ok && response.status !== 404) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Perjalanan belum bisa dihapus.");
+      }
+      store.discard();
+      location.replace("/");
+    } finally { setLeaving(false); }
+  };
+  const changeTrip = async resolve => {
+    setLeaving(true);
+    try {
+      if (store.get().meta.saving && !await store.save()) throw new Error("Perubahan perjalanan ini belum tersimpan. Coba simpan lagi sebelum berpindah.");
+      const id = await resolve();
+      location.assign(tripPath(id));
+    } finally { setLeaving(false); }
+  };
+
+  if (meta.mode === "link") {
+    return html`<div className="wrap">
+      <header className="top noprint">
+        <div>
+          <p className="kicker">旅費 · budget traveling · Rencana dari teman</p>
+          <h1 className="site">Budgeting Travel With Kevin</h1>
+        </div>
+        <div className="actions">
+          <button type="button" className="primary" onClick=${printReport}>Cetak / PDF</button>
+          <button type="button" onClick=${() => location.replace("/")}>Buka rencana bersama</button>
+          <button type="button" disabled=${leaving} onClick=${logout}>Keluar</button>
+        </div>
+      </header>
+      <div className="note noprint"><span>Ini salinan dari tautan lama, bukan rencana terbaru. Buka rencana bersama untuk mengedit atau melihat pembaruan grup.</span>
+        <div className="seg" role="group" aria-label="Mata uang tampilan">
+          ${currencyOptions(c.currency).map(([k,l]) => html`<button type="button" key=${k} aria-pressed=${displayCur === k} onClick=${() => { setCur(k); keep("cur", k); }}>${l}</button>`)}
+        </div>
+      </div>
+      <${Report} c=${c} show=${show} on=${true} />
+      ${toastEl}
+    </div>`;
+  }
+
+  return html`<div className="wrap">
+    <div className="screen">
+    <header className="top">
+      <div>
+        <p className="kicker">旅費 · budget traveling · <span aria-live="polite">${status}</span></p>
+        <h1 className="site">Budgeting Travel With Kevin</h1>
+        <input id="tripname" className="tripname" aria-label="Nama perjalanan" placeholder="Nama perjalanan" disabled=${ro} maxLength="80" value=${c.s.name} onChange=${e => setTrip({name:e.target.value})} />
+      </div>
+      <claude-header class="actions">
+        <button type="button" className="primary" disabled=${ro} aria-expanded=${shareOpen} onClick=${() => setShareOpen(v => !v)}>Simpan & bagikan</button>
+        <button type="button" onClick=${printReport}>Cetak / PDF</button>
+        <button type="button" onClick=${() => copyOut(async () => summaryText(c), "Ringkasan disalin. Tempel ke grup kantor.")}>Salin ringkasan</button>
+        ${canFile && html`<button type="button" onClick=${() => saveFile(`budget-${slugOf(c.s.name)}.csv`, csvText(c))}>Unduh CSV</button>`}
+        <button type="button" disabled=${leaving} aria-expanded=${passwordOpen} onClick=${() => setPasswordOpen(v => !v)}>Ubah kata sandi</button>
+        <button type="button" disabled=${leaving} onClick=${logout}>Keluar</button>
+      </claude-header>
+    </header>
+    ${passwordOpen && html`<${PasswordPanel} onClose=${() => setPasswordOpen(false)} toast=${setToast} />`}
+    <${TripPicker} name=${c.s.name} destination=${c.s.destination} changeTrip=${changeTrip} deleteTrip=${deleteTrip} disabled=${ro} />
+    ${meta.error && html`<div className="note" role="alert"><span>${meta.error}</span><div className="row-btns">
+      ${meta.expired && html`<a href="/" target="_blank" rel="noopener">Masuk di tab baru</a>`}
+      <button type="button" onClick=${store.save}>Coba lagi</button></div></div>`}
+    ${copyText && html`<div className="box"><p>Salin teks di bawah ini secara manual.</p><textarea readOnly value=${copyText} onFocus=${e => e.target.select()}></textarea><div><button type="button" onClick=${() => setCopyText("")}>Tutup</button></div></div>`}
+    ${c.s.isSample && !ro && html`<div className="note">
+      <span><b>Contoh estimasi.</b> Harga dari data Desember 2026 untuk trip Maret 2028. Cek ulang sebelum booking.</span>
+      <span className="row-btns">
+        <button type="button" onClick=${() => { if (!sure) return setSure(true); setSure(false); clearAll(); }}>${sure ? "Klik lagi untuk menghapus semua" : "Kosongkan contoh"}</button>
+        <button type="button" onClick=${() => setTrip({isSample:false})}>Pakai sebagai awal</button>
+      </span>
+    </div>`}
+
+    ${shareOpen && html`<fieldset disabled=${ro}><${SharePanel} c=${c} meta=${meta} canFile=${canFile} state=${state} onClose=${() => setShareOpen(false)} toast=${setToast} saveFile=${saveFile} copyOut=${copyOut} /></fieldset>`}
+
+    <div className=${c.currency === "IDR" ? "setup setup-local" : "setup"}>
+      <fieldset disabled=${ro}><label className="f">Lama trip (hari)
+        <${Stepper} id="days" label="lama trip" value=${c.D} min=${1} max=${MAXDAYS} onValue=${v => setTrip({days:v})} /></label></fieldset>
+      <fieldset disabled=${ro}><label className="f">Tanggal berangkat
+        <input id="start" type="date" value=${c.s.startDate || ""} onChange=${e => setTrip({startDate:e.target.value})} /></label></fieldset>
+      <fieldset disabled=${ro}><label className="f">Peserta (orang)
+        <${Stepper} id="pax" label="peserta" value=${c.P} min=${1} max=${200} onValue=${v => setTrip({pax:v})} /></label></fieldset>
+      <fieldset disabled=${ro}><label className="f">Destinasi
+        <input maxLength="80" value=${c.s.destination} placeholder="Nama destinasi" onChange=${e => setTrip({destination:e.target.value})} /></label></fieldset>
+      ${c.currency !== "IDR" && html`<fieldset disabled=${ro}><label className="f">Kurs: 1 ${c.currency} = Rp
+        <${NumInput} id="rate" decimal value=${c.s.rate} onValue=${v => { if (v > 0) setTrip({rate:v}); }} /></label></fieldset>`}
+      ${c.currency !== "IDR" && html`<div><span className="small muted" style=${{fontWeight:600}}>Tampilkan dalam</span>
+        <div className="seg" role="group" aria-label="Mata uang tampilan">
+          ${currencyOptions(c.currency).map(([k,l]) => html`<button type="button" key=${k} aria-pressed=${displayCur === k} onClick=${() => { setCur(k); keep("cur", k); }}>${l}</button>`)}
+        </div>
+      </div>`}
+    </div>
+
+    <section className="ticket" aria-label="Ringkasan budget">
+      <div className="ticket-top num">
+        <div><span className="muted">Budget per orang</span><strong className="big">${show(c.total / c.P)}</strong>${c.currency !== "IDR" && html`<span className="muted">≈ ${other(c.total / c.P)}</span>`}</div>
+        <div><span className="muted">Total rombongan, ${c.P} orang</span><strong className="mid">${show(c.total)}</strong><span className="muted">${c.D} hari ${c.D - 1} malam</span></div>
+      </div>
+      <div className="breakdown">
+        <div className="bar" aria-hidden="true">${CATS.map(([k]) => c.cats[k] > 0 && html`<i key=${k} style=${{flexGrow:c.cats[k], flexBasis:0, background:`var(--k-${k})`}}></i>`)}</div>
+        <div className="legend num">${CATS.map(([k,label,to]) => html`<button type="button" key=${k} onClick=${() => go(to)}>
+          <i style=${{background:`var(--k-${k})`}}></i><span>${label}</span><b>${show(c.cats[k] / c.P)}</b></button>`)}</div>
+        <p className="small muted">Rincian di atas per orang.</p>
+      </div>
+    </section>
+
+    <nav className="tabs" role="tablist">${TABS.map(([k,l]) => html`<button type="button" role="tab" key=${k} aria-selected=${tab === k} onClick=${() => go(k)}>${l}</button>`)}</nav>
+    <fieldset disabled=${ro}>
+      <${Panel} c=${c} state=${state} show=${show} toast=${setToast} focusId=${focusId} setFocus=${setFocus} go=${go} view=${view} setView=${setView} />
+    </fieldset>
+    </div>
+    <${Report} c=${c} show=${show} on=${false} />
+    ${toastEl}
+  </div>`;
+}
+
+window.addEventListener("pageshow", event => { if (event.persisted && !store.get().meta.saving) location.reload(); });
+store.init();
+ReactDOM.createRoot(document.getElementById("app")).render(html`<${App} />`);
+})();
+</script>
+
+</body></html>
