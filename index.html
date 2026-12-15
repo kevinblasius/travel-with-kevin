@@ -43,6 +43,14 @@
 .doc-open,.doc-remove{min-height:30px;padding:4px 8px;border:0;background:var(--surface-2);color:var(--fg);font-size:12px}
 .doc-open{max-width:min(250px,60vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .doc-remove{border-left:1px solid var(--line);color:var(--muted)}
+.doc-icons{display:inline-flex;grid-column:auto;padding:0;gap:4px;vertical-align:middle}
+.doc-icons .doc-chip{border-radius:5px}
+.doc-icon{border:0;background:var(--surface-2);padding:2px 5px;min-height:24px;min-width:28px;font-size:13px}
+.flight-summary{gap:8px}
+.flight-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px;background:var(--surface-2);border-radius:7px;min-width:0}
+.flight-summary-name{display:flex;gap:8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.flight-summary-name small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.flight-mark{font-size:18px;flex:none}
 .doc-add{display:inline-flex;align-items:center;min-height:30px;padding:4px 9px;border:1px dashed var(--line);border-radius:6px;font-size:12px;color:var(--muted);cursor:pointer}
 .doc-add input{display:none}
 .doc-error{font-size:12px;color:#b42318}
@@ -64,8 +72,37 @@
  .plan{grid-template-columns:1fr}
  .fields{grid-template-columns:1fr 1fr}
 }
-@media(max-width:460px){.fields{grid-template-columns:1fr}.dayhead{align-items:flex-start}.daytotal{text-align:left}}
+@media(max-width:460px){.fields{grid-template-columns:1fr}.dayhead{align-items:flex-start}.daytotal{text-align:left}.flight-summary-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}.flight-summary-row>.doc-area{grid-column:1/-1}.flight-summary-row strong{font-size:12px;white-space:nowrap}}
 
+</style>
+<style id="twk-mobile-layout-final">
+.f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.hotel-day-field{align-items:flex-start}
+.hotel-day-field select{width:100%}
+@media(max-width:760px){
+  .item,.item.nodel{grid-template-columns:minmax(0,1fr) minmax(105px,42%);gap:8px;align-items:center}
+  .item:not(.timed)>:first-child,.item:not(.timed)>.money{grid-column:1/-1}
+  .item:not(.timed)>select{grid-column:1;min-width:0}
+  .item:not(.timed)>.x{grid-column:2;justify-self:end}
+  .item.timed{grid-template-columns:minmax(0,1fr) minmax(100px,42%) 34px;gap:7px}
+  .item.timed>:nth-child(1),.item.timed>:nth-child(2){grid-column:1/-1;min-width:0}
+  .item.timed>:nth-child(3){grid-column:2;min-width:0}
+  .item.timed>:nth-child(4){grid-column:1;min-width:0}
+  .item.timed>:nth-child(5){grid-column:3;justify-self:end}
+  .doc-area{min-width:0;flex-wrap:wrap}
+  .hotel{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .hotel>:nth-child(2),.hotel>:nth-child(3){grid-column:1/-1}
+  .dayhead{align-items:flex-start}
+  .daytotal{text-align:left}
+}
+@media(max-width:460px){
+  .fields{grid-template-columns:minmax(0,1fr)}
+  .fields>:first-child{grid-column:auto}
+  .flight-summary-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .flight-summary-row>.doc-area{grid-column:1/-1}
+  .flight-summary-row strong{font-size:12px;white-space:nowrap}
+  .doc-modal{padding:8px}
+}
 </style></head><body>
 <title>Travel With Kevin</title>
 <meta name="claude:search" content="Rencanakan beberapa perjalanan bersama: itinerary, anggaran, hotel, transport, dan patungan terpisah untuk tiap destinasi.">
@@ -634,7 +671,7 @@ function del(coll, item, toast) {
 /* baris activity / tiket kereta, dipakai di itinerary dan di tab masing-masing */
 
 /* Lampiran booking per item itinerary; file disimpan privat di Supabase Storage. */
-function Docs({itemType,itemId}) {
+function Docs({itemType,itemId,compact=false}) {
   const [files,setFiles] = useState([]);
   const [busy,setBusy] = useState(false);
   const [preview,setPreview] = useState(null);
@@ -675,11 +712,12 @@ function Docs({itemType,itemId}) {
     try {const r=await fetch(`/api/attachment?id=${encodeURIComponent(f.id)}`,{method:"DELETE"});if(!r.ok)throw new Error("Dokumen gagal dihapus.");await load();}
     catch(e){setErr(e.message||"Hapus gagal.");}finally{setBusy(false);}
   };
-  return html`<div className="doc-area">
-    ${files.map(f=>html`<span className="doc-chip" key=${f.id}><button type="button" className="doc-open" onClick=${()=>open(f)} title=${f.file_name}>${f.mime_type==="application/pdf"?"📕":"🖼️"} ${f.file_name}</button><button type="button" className="doc-remove" disabled=${busy} onClick=${()=>remove(f)} aria-label="Hapus dokumen">×</button></span>`)}
-    <label className="doc-add">${busy?"Memproses…":files.length?"＋ Tambah dokumen":"📎 Lampiran booking"}
+  if (compact && files.length===0 && !preview) return null;
+  return html`<div className=${compact?"doc-area doc-icons":"doc-area"}>
+    ${files.map(f=>html`<span className="doc-chip" key=${f.id}><button type="button" className=${compact?"doc-icon":"doc-open"} onClick=${()=>open(f)} title=${f.file_name} aria-label=${"Buka lampiran "+f.file_name}>${f.mime_type==="application/pdf"?"📕":"🖼️"}${compact?"":" "+f.file_name}</button>${!compact&&html`<button type="button" className="doc-remove" disabled=${busy} onClick=${()=>remove(f)} aria-label="Hapus dokumen">×</button>`}</span>`)}
+    ${!compact&&html`<label className="doc-add">${busy?"Memproses…":files.length?"＋ Tambah dokumen":"📎 Lampiran booking"}
       <input type="file" accept="application/pdf,image/jpeg,image/png" disabled=${busy} onChange=${upload}/>
-    </label>
+    </label>`}
     ${err&&html`<span className="doc-error" role="alert">${err}</span>`}
     ${preview&&html`<div className="doc-modal" role="dialog" aria-modal="true" aria-label="Preview dokumen">
       <div className="doc-modal-head"><b>${preview.file_name}</b><a href=${preview.url} target="_blank" rel="noopener" download=${preview.file_name}>Unduh</a><button type="button" onClick=${()=>setPreview(null)}>Tutup</button></div>
@@ -734,13 +772,15 @@ function DayCard({d, c, show, toast, focusId, setFocus, go}) {
         </label>
       </div>
       <div className="fields">
-        <label className="f">Menginap di
+        <div className="f hotel-day-field">
+          <label htmlFor=${"hotel"+d.n}>Menginap di</label>
           <select id=${"hotel"+d.n} value=${d.choice} onChange=${e => setDay(d.n, {hotelId: e.target.value})}>
             <option value="auto">${autoLabel}</option>
             ${c.hotels.map(h => html`<option key=${h.id} value=${h.id}>${`${h.city || "Kota?"} · ${h.name || "Hotel tanpa nama"}`}</option>`)}
             <option value="none">Tidak pakai hotel malam ini</option>
           </select>
-        </label>
+          ${d.hotel&&html`<${Docs} itemType="hotels" itemId=${d.hotel.id} compact />`}
+        </div>
         <label className="f">Makan / orang (${currencyLabel(c.currency)})
           <${NumInput} id=${"food"+d.n} value=${d.doc.food} decimal=${!["IDR", "JPY"].includes(c.currency)} emptyValue=${null} placeholder=${nf.format(num(c.s.food))} onValue=${v => setDay(d.n, {food:v})} />
         </label>
@@ -748,10 +788,6 @@ function DayCard({d, c, show, toast, focusId, setFocus, go}) {
           <${NumInput} id=${"trans"+d.n} value=${d.doc.transport} decimal=${!["IDR", "JPY"].includes(c.currency)} emptyValue=${null} placeholder=${nf.format(num(c.s.transport))} onValue=${v => setDay(d.n, {transport:v})} />
         </label>
       </div>
-      ${d.fl.map(f => html`<div key=${f.id} className="flight">
-        <span>✈ ${f.name || "Tiket pesawat"} <button type="button" className="link" onClick=${() => go("transport")}>ubah</button></span>
-        <span className="num">${show(c.idr(f.price,f.cur))}</span>
-      </div>`)}
       ${d.acts.length > 0 && html`<details open className="group accordion-group"><summary>Activity · waktu, nama, harga per orang</summary>
         ${d.acts.map(a => html`<${Item} key=${a.id} coll="activities" item=${a} c=${c} toast=${toast} focusId=${focusId} />`)}</details>`}
       ${d.rds.length > 0 && html`<details className="group accordion-group"><summary>Tiket kereta / bus (harga per orang)</summary>
@@ -800,6 +836,14 @@ function Itinerary(props) {
     ${empty && html`<div className="box"><p>Belum ada biaya terperinci. Isi tujuan dan agenda di bawah, atau tambahkan biaya lewat tab Transport, Hotel, dan Activity.</p>
       ${activeTripId === originalTripId && !Object.keys(props.state.days).length && html`<div className="row-btns"><button type="button" onClick=${loadSample}>Isi dengan contoh Jepang</button></div>`}</div>`}
     ${c.noHotel.length > 0 && c.hotels.length > 0 && html`<div className="note">Belum ada hotel untuk malam hari ke-${hari(c.noHotel)}. Pilih di kolom “Menginap di”.</div>`}
+    ${c.flights.length>0&&html`<section className="box flight-summary" aria-label="Tiket pesawat sebelum itinerary">
+      <div className="boxhead"><h3>✈ Tiket pesawat</h3><button type="button" className="link" onClick=${()=>go("transport")}>Kelola tiket</button></div>
+      ${c.flights.map(f=>html`<div className="flight-summary-row" key=${f.id}>
+        <div className="flight-summary-name"><span className="flight-mark">✈</span><span>${f.name||"Tiket pesawat"}<small>${f.leg==="pulang"?"Pulang":f.leg==="berangkat"?"Berangkat":"Pulang-pergi"}</small></span></div>
+        <strong className="num">${show(c.idr(f.price,f.cur))} / orang</strong>
+        <${Docs} itemType="flights" itemId=${f.id} compact />
+      </div>`)}
+    </section>`}
     ${view === "tabel" ? html`<${DayTable} c=${c} show=${show} />` : html`<ol className="rail">
       ${c.days.map(d => html`<${DayCard} key=${d.n} ...${props} d=${d} />`)}
     </ol>`}
