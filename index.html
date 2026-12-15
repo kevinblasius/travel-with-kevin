@@ -3,6 +3,15 @@
 (() => {
   const API = "https://gokljwmbjkddqyknxiex.supabase.co/functions/v1/travel-api--";
   const TOKEN_KEY = "twk_session";
+  const EXPIRY_KEY = "twk_session_expires_at";
+  const SESSION_MS = 24 * 60 * 60 * 1000;
+  const clearSession = () => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(EXPIRY_KEY); };
+  const getValidToken = () => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const expiresAt = Number(localStorage.getItem(EXPIRY_KEY) || 0);
+    if (!token || !expiresAt || Date.now() >= expiresAt) { clearSession(); return null; }
+    return token;
+  };
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const raw = typeof input === "string" ? input : input.url;
@@ -12,17 +21,20 @@
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
     headers.set("apikey", "sb_publishable_gPG-TfWcT7Et5GW2NUZ14w_lqN1rpBy");
     headers.set("Authorization", "Bearer sb_publishable_gPG-TfWcT7Et5GW2NUZ14w_lqN1rpBy");
-    const token = sessionStorage.getItem(TOKEN_KEY);
+    const token = getValidToken();
     if (token) headers.set("x-trip-session", token);
     const request = nativeFetch(`${API}/${endpoint}${query}`, {...init, headers, mode:"cors"});
     if (endpoint === "password") return request.then(async response => {
-      if (response.ok) { try { const data = await response.clone().json(); if (data.token) sessionStorage.setItem(TOKEN_KEY, data.token); } catch {} }
+      if (response.ok) { try { const data = await response.clone().json(); if (data.token) { localStorage.setItem(TOKEN_KEY, data.token); localStorage.setItem(EXPIRY_KEY, String(Date.now() + SESSION_MS)); } } catch {} }
       return response;
     });
-    if (endpoint === "logout") return request.then(response => { if (response.ok) sessionStorage.removeItem(TOKEN_KEY); return response; });
+    if (endpoint === "logout") return request.then(response => { if (response.ok) clearSession(); return response; });
     return request;
   };
-  if (!sessionStorage.getItem(TOKEN_KEY)) location.replace("./login.html");
+  if (!getValidToken()) {
+    const returnTo = location.pathname + location.search + location.hash;
+    location.replace("./login.html?next=" + encodeURIComponent(returnTo));
+  }
 })();
 </script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Travel With Kevin</title>
